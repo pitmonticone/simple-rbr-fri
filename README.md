@@ -29,7 +29,7 @@ The **perfect completeness theorem** has been proven as `FRI_Perfect_Completenes
 Lemma 2.5 has not been formalized. This lemma is useful for instantiating the described protocol.
 Lemma 2.5 is proven in [the WHIR paper](https://eprint.iacr.org/2024/1586) by Arnon, Chiesa, Fenzi and Yogev.
 
-There's a possibility that the content of this repository becomes polished enough so that some of it can be added to [Arklib](https://github.com/Verified-zkEVM/ArkLib).
+There's a possibility that the content of this repository may become polished enough so that some of it can be added to [Arklib](https://github.com/Verified-zkEVM/ArkLib).
 
 ## Getting Started
 
