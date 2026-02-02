@@ -63,25 +63,8 @@ Reference: Theorem 5.2 proof (pages 15-17)
 
 import SimpleRbrFri.QuerySoundness
 
-set_option linter.mathlibStandardSet false
-
-open scoped BigOperators
-open scoped Real
-open scoped Nat
-open scoped Classical
-open scoped Pointwise
-
-set_option maxHeartbeats 0
-set_option maxRecDepth 4000
-set_option synthInstance.maxHeartbeats 20000
-set_option synthInstance.maxSize 128
-
-set_option relaxedAutoImplicit false
-set_option autoImplicit false
-
-noncomputable section
-
-variable {F : Type*} [Field F] [DecidableEq F] [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F]
+variable {F : Type*} [Field F] [DecidableEq F] [Fintype F]
+  [MeasurableSpace F] [DiscreteMeasurableSpace F]
 
 /-!
 ## State Transition Definitions
@@ -91,44 +74,43 @@ These definitions formalize the state transitions used in the round-by-round sou
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- Empty transcript property: State at round 0 equals 1 iff f_0 ∈ C_0 -/
-lemma FRI_State_empty_transcript (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P) :
+lemma FRI_State_empty_transcript (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
+    (T : FRITranscript P) :
     FRI_State P f_0 bound T 0 ↔ f_0 ∈ (FRI_code P 0).carrier := by
   rfl
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- Folding round transition: State at round i+1 equals State at round i OR bad event at round i -/
-lemma FRI_State_fold_transition (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P)
-    (i : Fin P.num_foldings) :
+lemma FRI_State_fold_transition (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
+    (T : FRITranscript P) (i : Fin P.num_foldings) :
     FRI_State P f_0 bound T (i + 1) ↔
-    FRI_State P f_0 bound T i ∨ FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) := by
-  have h := FRI_State_step P f_0 bound T i i.isLt
-  convert h using 3
+    FRI_State P f_0 bound T i ∨
+      FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) :=
+  FRI_State_step P f_0 bound T i i.isLt
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- Query round transition: State at round k+1 equals State at round k OR verifier accepts -/
-lemma FRI_State_query_transition (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P) :
+lemma FRI_State_query_transition (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
+    (T : FRITranscript P) :
     FRI_State P f_0 bound T (P.num_foldings + 1) ↔
     FRI_State P f_0 bound T P.num_foldings ∨ FRI_verifier_accepts P f_0 T := by
-  rw [FRI_State]
-  simp
+  grind [FRI_State]
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- State 0 → 1 transition at folding round i: probability is bounded by bad event probability -/
 lemma FRI_State_fold_transition_prob (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
     (T : FRITranscript P) (i : Fin P.num_foldings)
     (h_state_0 : ¬ FRI_State P f_0 bound T i) :
-    FRI_State P f_0 bound T (i + 1) ↔ FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) := by
-  rw [FRI_State_fold_transition]
-  simp [h_state_0]
+    FRI_State P f_0 bound T (i + 1) ↔
+    FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) := by
+  simp only [FRI_State_fold_transition, h_state_0, false_or]
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- State 0 → 1 transition at query round: probability equals verifier acceptance probability -/
 lemma FRI_State_query_transition_prob (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
-    (T : FRITranscript P)
-    (h_state_0 : ¬ FRI_State P f_0 bound T P.num_foldings) :
-    FRI_State P f_0 bound T (P.num_foldings + 1) ↔ FRI_verifier_accepts P f_0 T := by
-  rw [FRI_State_query_transition]
-  simp [h_state_0]
+    (T : FRITranscript P) (h_state_0 : ¬ FRI_State P f_0 bound T P.num_foldings) :
+    FRI_State P f_0 bound T (P.num_foldings + 1) ↔ FRI_verifier_accepts P f_0 T :=
+  (FRI_State_query_transition P f_0 bound T).trans (or_iff_right h_state_0)
 
 /-!
 ### State Transition Probabilities
@@ -138,6 +120,7 @@ These definitions capture the probability of state transitions matching the pape
 - `Pr[State(tr) = 0 ∧ State(tr || s) = 1]` for query round
 -/
 
+open scoped Classical in
 /--
 Probability of state transition at folding round i:
 `Pr_α[State(T, i) = 0 ∧ State(T with α_i := α, i+1) = 1]`
@@ -146,10 +129,12 @@ This is the probability over random verifier challenge α that the state changes
 When State(i) = 0, this equals the probability of the bad event occurring.
 -/
 noncomputable def FRI_State_Transition_Prob_Fold [Fintype F]
-    (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P) (i : Fin P.num_foldings) : ℝ :=
+    (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ)
+    (T : FRITranscript P) (i : Fin P.num_foldings) : ℝ :=
   if FRI_State P f_0 bound T i then 0
   else FRI_BadEvent_Prob P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt)
 
+open scoped Classical in
 /--
 Probability of state transition at query round:
 `Pr_s[State(T, k) = 0 ∧ State(T with s := s, k+1) = 1]`
@@ -157,7 +142,8 @@ Probability of state transition at query round:
 This is the probability over random query points s that the state changes from 0 to 1.
 When State(k) = 0, this equals the probability that all query points pass local checks.
 -/
-noncomputable def FRI_State_Transition_Prob_Query [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F]
+noncomputable def FRI_State_Transition_Prob_Query [Fintype F]
+    [MeasurableSpace F] [DiscreteMeasurableSpace F]
     (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P) : ENNReal :=
   if FRI_State P f_0 bound T P.num_foldings then 0
   else FRI_query_prob P f_0 bound T
@@ -165,10 +151,12 @@ noncomputable def FRI_State_Transition_Prob_Query [Fintype F] [MeasurableSpace F
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- When State(i) = 0, the fold transition probability equals the bad event probability -/
 lemma FRI_State_Transition_Prob_Fold_eq [Fintype F]
-    (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P) (i : Fin P.num_foldings)
+    (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P)
+    (i : Fin P.num_foldings)
     (h_state_0 : ¬ FRI_State P f_0 bound T i) :
-    FRI_State_Transition_Prob_Fold P f_0 bound T i = FRI_BadEvent_Prob P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) := by
-  simp [FRI_State_Transition_Prob_Fold, h_state_0]
+    FRI_State_Transition_Prob_Fold P f_0 bound T i =
+      FRI_BadEvent_Prob P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) :=
+  if_neg h_state_0
 
 omit [Fintype F] [MeasurableSpace F] [DiscreteMeasurableSpace F] in
 /-- When State(k) = 0, the query transition probability equals the query probability -/
@@ -176,7 +164,7 @@ lemma FRI_State_Transition_Prob_Query_eq [Fintype F] [MeasurableSpace F] [Discre
     (P : FRIParameters F) (f_0 : P.D_0 → F) (bound : ℝ) (T : FRITranscript P)
     (h_state_0 : ¬ FRI_State P f_0 bound T P.num_foldings) :
     FRI_State_Transition_Prob_Query P f_0 bound T = FRI_query_prob P f_0 bound T := by
-  simp [FRI_State_Transition_Prob_Query, h_state_0]
+  simp only [FRI_State_Transition_Prob_Query, if_neg h_state_0]
 
 /-!
 ## Main Theorem: FRI Round-by-Round Soundness (Theorem 5.2)
@@ -243,35 +231,32 @@ theorem FRI_RBR_Soundness
       ∀ i : Fin P.num_foldings,
       FRI_distance_star P f_0 bound < 1 - bound →
       0 ≤ FRI_error_fold P bound errorstar i (FRI_distance_star P f_0 bound) →
-      FRI_State_Transition_Prob_Fold P f_0 bound T i ≤ FRI_error_fold P bound errorstar i (FRI_distance_star P f_0 bound))
+      FRI_State_Transition_Prob_Fold P f_0 bound T i ≤
+        FRI_error_fold P bound errorstar i (FRI_distance_star P f_0 bound))
     ∧
     -- Part 2: Query round (Round k+1)
     -- Pr[State(T, k) = 0 ∧ State(T || s, k+1) = 1] ≤ (1 - δ*)^t
     -- Note: f_0 is now a separate parameter, not part of the transcript
     (∀ T : FRITranscript P,
-      FRI_State_Transition_Prob_Query P f_0 bound T ≤ ENNReal.ofReal ((1 - FRI_distance_star P f_0 bound) ^ P.q_rep)) := by
+      FRI_State_Transition_Prob_Query P f_0 bound T ≤
+        ENNReal.ofReal ((1 - FRI_distance_star P f_0 bound) ^ P.q_rep)) := by
   -- Derive the properties from the FRI parameters
-  have h_domain_size : FRI_Domain_Size_Property P := FRI_Domain_Size_Property_of_foldable P
-  have h_D_pos : ∀ i : Fin (P.num_foldings + 1), (FRI_domain P i).card > 0 :=
-    fun i => FRI_domain_card_pos P i
-  have h_delta_star_nonneg : 0 ≤ FRI_distance_star P f_0 bound := FRI_distance_star_nonneg P f_0 bound h_bound_valid
-  have h_delta_star_le_one : FRI_distance_star P f_0 bound ≤ 1 := FRI_distance_star_le_one P f_0 bound
+  have h_domain_size := FRI_Domain_Size_Property_of_foldable P
+  have h_delta_star_nonneg := FRI_distance_star_nonneg P f_0 bound h_bound_valid
   and_intros
   -- Part 0: Initial State
-  · intro T
-    exact FRI_State_empty_transcript P f_0 bound T
+  · exact FRI_State_empty_transcript P f_0 bound
   -- Part 1: Folding soundness (using State transition probability)
   · intro T i h_delta_lt h_error_nonneg
     -- Case split on whether State(i) = 1 or State(i) = 0
     by_cases h_state : FRI_State P f_0 bound T i
     · -- If State(i) = 1, the transition probability is 0
-      simp [FRI_State_Transition_Prob_Fold, h_state, h_error_nonneg]
+      grind [FRI_State_Transition_Prob_Fold]
     · -- If State(i) = 0, use the folding soundness lemma
-      rw [FRI_State_Transition_Prob_Fold_eq P f_0 bound T i h_state]
-      -- IsFoldable and FRI_degree ≥ m are derived from FRIParameters
-      have h_foldable : IsFoldable (FRI_domain P i) (P.m i) := FRI_domain_foldable P i
-      have h_deg : FRI_degree P i ≥ P.m i := FRI_degree_ge_m P i
-      exact FRI_folding_soundness P bound errorstar h_mca f_0 i (FRI_oracle_at_round P f_0 T i i.isLt) h_deg h_foldable h_delta_star_nonneg h_delta_lt h_error_nonneg
+      exact FRI_State_Transition_Prob_Fold_eq P f_0 bound T i h_state ▸
+        FRI_folding_soundness P bound errorstar h_mca f_0 i
+          (FRI_oracle_at_round P f_0 T i i.isLt) (FRI_degree_ge_m P i) (FRI_domain_foldable P i)
+          h_delta_star_nonneg h_delta_lt h_error_nonneg
   -- Part 2: Query soundness (using State transition probability)
   · intro T
     -- Case split on whether State(k) = 1 or State(k) = 0
@@ -279,7 +264,5 @@ theorem FRI_RBR_Soundness
     · -- If State(k) = 1, the transition probability is 0
       simp [FRI_State_Transition_Prob_Query, h_state]
     · -- If State(k) = 0, use the query soundness lemma
-      rw [FRI_State_Transition_Prob_Query_eq P f_0 bound T h_state]
-      exact FRI_query_soundness P f_0 bound T h_state h_domain_size h_D_pos h_delta_star_le_one
-
-end
+      exact FRI_State_Transition_Prob_Query_eq P f_0 bound T h_state ▸
+        FRI_query_soundness P f_0 bound T h_state h_domain_size (FRI_domain_card_pos P)

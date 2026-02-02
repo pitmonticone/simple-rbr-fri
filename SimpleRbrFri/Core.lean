@@ -29,7 +29,8 @@ This file contains the foundational definitions for the FRI protocol:
 - `FRIParameters` - Protocol parameters
 - `FRITranscript` - Protocol execution trace
 - `FRI_domain`, `FRI_degree`, `FRI_code` - Sequence of domains, degrees, and codes
-- `folded_query` - Power sequence notation (Note: Also used in `FRI_local_check`, `FRI_fold_check`, and `folded_query_in_domain`)
+- `folded_query` - Power sequence notation
+  (Note: Also used in `FRI_local_check`, `FRI_fold_check`, and `folded_query_in_domain`)
 
 ### Verification
 - `FRI_local_check`, `FRI_fold_check` - Local verification predicates
@@ -55,31 +56,8 @@ Note: The canonical FRI-specific bad event definitions (`FRI_BadEvent`, `FRI_Is_
 
 import Mathlib
 
-set_option linter.mathlibStandardSet false
-
-open scoped BigOperators
-open scoped Real
-open scoped Nat
-open scoped Classical
-open scoped Pointwise
-
-set_option maxHeartbeats 0
-set_option maxRecDepth 4000
-set_option synthInstance.maxHeartbeats 20000
-set_option synthInstance.maxSize 128
-
-set_option relaxedAutoImplicit false
-set_option autoImplicit false
-
-noncomputable section
-
-open scoped BigOperators
-open scoped Real
-open scoped Nat
-open scoped Classical
-open scoped Pointwise
-
 open Polynomial
+open scoped Pointwise
 
 variable {F : Type*} [Field F] [DecidableEq F]
 
@@ -89,7 +67,7 @@ For functions f, g: D → S, this computes the fraction of points in D where f a
 Corresponds to the distance metric Δ(f, g) used throughout the paper.
 
 See Section 2 (Preliminaries) for the definition and properties. -/
-def relDistance {D S : Type*} [Fintype D] [DecidableEq S] (f g : D → S) : ℝ :=
+noncomputable def relDistance {D S : Type*} [Fintype D] [DecidableEq S] (f g : D → S) : ℝ :=
   (hammingDist f g : ℝ) / Fintype.card D
 
 /-- Distance from a function to a set of functions.
@@ -98,17 +76,22 @@ For a set C ⊆ (D → S), Δ(f, C) := min{Δ(f, h) : h ∈ C}.
 This measures the minimum fractional Hamming distance from f to any function in C.
 
 See Section 2 (Preliminaries) for the definition. -/
-def relDistanceToSet {D S : Type*} [Fintype D] [DecidableEq S] (f : D → S) (C : Set (D → S)) : ℝ :=
+noncomputable def relDistanceToSet {D S : Type*} [Fintype D] [DecidableEq S]
+    (f : D → S) (C : Set (D → S)) : ℝ :=
   sInf (relDistance f '' C)
 
 /-
-For a function $f\colon \evaldomain \rightarrow \alphabet$ and a set $S \subseteq \evaldomain$, we write $\restrictedfun{f}{S}$ to denote the restriction of $f$ to the set $S$. In particular, for two such functions $f,g$, we have $$ \restrictedfun{f}{S} = \restrictedfun{g}{S}~ \Longleftrightarrow~\forall s\in S:~ f(s) = g(s). $$
+For a function $f\colon \evaldomain \rightarrow \alphabet$ and a set $S \subseteq \evaldomain$,
+we write $\restrictedfun{f}{S}$ to denote the restriction of $f$ to the set $S$.
+In particular, for two such functions $f,g$, we have
+$$ \restrictedfun{f}{S} = \restrictedfun{g}{S}~ \Longleftrightarrow~\forall s\in S:~ f(s) = g(s). $$
 -/
 theorem restrict_eq_iff_eqOn {D S : Type*} (f g : D → S) (s : Set D) :
     s.restrict f = s.restrict g ↔ Set.EqOn f g s :=
   Set.restrict_eq_restrict_iff
 
-/-- A set D is m-foldable (m-smooth) if it is a multiplicative coset of F* whose order is divisible by m.
+/-- A set D is m-foldable (m-smooth) if it is a multiplicative coset of F*
+whose order is divisible by m.
 
 This captures the notion of "smooth domains" used in the FRI protocol, where the domain
 structure allows efficient folding operations.
@@ -141,145 +124,109 @@ lemma ncard_zpowers_eq_orderOf {G : Type*} [Group G] (g : G) :
   simp only [Set.ncard, ← Nat.card_zpowers]
   rfl
 
-/-- The ncard of the image of zpowers under x ↦ x^m equals orderOf (g^m). -/
+/-- The ncard of the image of zpowers(g) under x ↦ x^m equals the ncard of zpowers(g^m). -/
 lemma ncard_zpowers_pow_image {G : Type*} [Group G] (g : G) (m : ℕ) :
-    (Set.image (fun x : G => x ^ m) (Subgroup.zpowers g : Set G)).ncard =
+    (Set.image (fun x ↦ x ^ m) (Subgroup.zpowers g : Set G)).ncard =
     (Subgroup.zpowers (g ^ m) : Set G).ncard := by
   congr 1 with x
-  simp only [Set.mem_image, SetLike.mem_coe, Subgroup.mem_zpowers_iff]
-  constructor
-  · rintro ⟨y, ⟨a, rfl⟩, rfl⟩
-    exact ⟨a, by group⟩
-  · rintro ⟨k, rfl⟩
-    exact ⟨g ^ k, ⟨k, rfl⟩, by group⟩
+  simp only [Set.mem_image, SetLike.mem_coe, Subgroup.mem_zpowers_iff, exists_exists_eq_and]
+  exact exists_congr fun k ↦ by group
 
 /-- For a finite cyclic subgroup H = ⟨g⟩, the power image has ncard = ncard H / gcd (ncard H) m. -/
 lemma ncard_pow_image_cyclic {G : Type*} [Group G] (H : Subgroup G) (g : G)
     (hg : H = Subgroup.zpowers g) (m : ℕ) (hH_finite : Set.Finite (H : Set G)) :
-    (Set.image (fun x : G => x ^ m) (H : Set G)).ncard =
+    (Set.image (fun x ↦ x ^ m) (H : Set G)).ncard =
     (H : Set G).ncard / Nat.gcd (H : Set G).ncard m := by
   subst hg
   rw [ncard_zpowers_pow_image, ncard_zpowers_eq_orderOf, ncard_zpowers_eq_orderOf]
-  rcases eq_or_ne m 0 with rfl | hm
-  · -- m = 0 case: g^0 = 1, orderOf 1 = 1, gcd n 0 = n, so n/n = 1
-    simp only [pow_zero, orderOf_one, Nat.gcd_zero_right]
-    have h_fin_order : IsOfFinOrder g := finite_zpowers.mp hH_finite
-    exact (Nat.div_self h_fin_order.orderOf_pos).symm
-  · exact orderOf_pow' g hm
+  exact (finite_zpowers.mp hH_finite).orderOf_pow g m
 
-/-- The power image of a left multiplication coset has the same ncard as the power image of the subgroup.
-    Note: requires CommGroup since (a * h)^m = a^m * h^m only holds in commutative groups. -/
+/-- The power image of a left multiplication coset has the same ncard as the power image of
+the subgroup.
+Note: requires CommGroup since (a * h)^m = a^m * h^m only holds in commutative groups. -/
 lemma ncard_pow_image_mul_coset {G : Type*} [CommGroup G] (H : Subgroup G) (a : G) (m : ℕ) :
-    (Set.image (fun x : G => x ^ m) (Set.image (fun x => a * x) (H : Set G))).ncard =
-    (Set.image (fun x : G => x ^ m) (H : Set G)).ncard := by
-  have h_eq : Set.image (fun x : G => x ^ m) (Set.image (fun x => a * x) (H : Set G)) =
-              Set.image (fun y => a ^ m * y) (Set.image (fun x : G => x ^ m) (H : Set G)) := by
-    ext z
-    simp only [Set.mem_image, SetLike.mem_coe]
-    constructor
-    · rintro ⟨x, ⟨h, hh, rfl⟩, rfl⟩
-      refine ⟨h ^ m, ⟨h, hh, rfl⟩, ?_⟩
-      rw [mul_pow]
-    · rintro ⟨y, ⟨h, hh, rfl⟩, rfl⟩
-      refine ⟨a * h, ⟨h, hh, rfl⟩, ?_⟩
-      rw [mul_pow]
+    (Set.image (fun x ↦ x ^ m) (Set.image (fun x ↦ a * x) (H : Set G))).ncard =
+    (Set.image (fun x ↦ x ^ m) (H : Set G)).ncard := by
+  have h_eq : Set.image (fun x ↦ x ^ m) (Set.image (fun x ↦ a * x) (H : Set G)) =
+              Set.image (fun y ↦ a ^ m * y) (Set.image (fun x ↦ x ^ m) (H : Set G)) := by
+    simp only [← Set.image_comp]
+    congr 1 with x
+    exact mul_pow a x m
   rw [h_eq, Set.ncard_image_of_injective]
   exact mul_right_injective (a ^ m)
 
 /-- If the image of a coset a • H under Units.val is finite, then H is finite. -/
 lemma subgroup_finite_of_coset_image_finite {F : Type*} [Field F]
-    (H : Subgroup Fˣ) (a : Fˣ) (h_finite : Set.Finite (Set.image (fun x : Fˣ => (x : F)) (a • (H : Set Fˣ)))) :
-    Set.Finite (H : Set Fˣ) := by
-  have h_smul_finite : Set.Finite (a • (H : Set Fˣ)) :=
-    Set.Finite.of_finite_image h_finite Units.val_injective.injOn
-  exact Set.finite_smul_set.mp h_smul_finite
+    (H : Subgroup Fˣ) (a : Fˣ)
+    (h_finite : Set.Finite (Set.image (fun x : Fˣ ↦ (x : F)) (a • (H : Set Fˣ)))) :
+    Set.Finite (H : Set Fˣ) :=
+  Set.finite_smul_set.mp <| h_finite.of_finite_image Units.val_injective.injOn
 
 /-- The ncard of a smul coset image under Units.val equals the ncard of the subgroup. -/
 lemma ncard_coset_image_eq_ncard_subgroup {F : Type*} [Field F]
     (H : Subgroup Fˣ) (a : Fˣ) :
-    (Set.image (fun x : Fˣ => (x : F)) (a • (H : Set Fˣ))).ncard = (H : Set Fˣ).ncard := by
+    (Set.image (fun x : Fˣ ↦ (x : F)) (a • (H : Set Fˣ))).ncard = (H : Set Fˣ).ncard := by
   rw [Set.ncard_image_of_injective _ Units.val_injective, Set.ncard_smul_set]
 
 /-- A finite subgroup of a group equals the zpowers of any of its generators. -/
 lemma finite_subgroup_eq_zpowers_of_generator {G : Type*} [Group G] (H : Subgroup G)
     [Finite H] (g : H) (hg : ∀ x : H, x ∈ Subgroup.zpowers g) :
-    H = Subgroup.zpowers (g : G) := by
-  refine le_antisymm ?_ (Subgroup.zpowers_le.mpr g.2)
-  intro x hx
-  obtain ⟨n, hn⟩ := hg ⟨x, hx⟩
-  exact ⟨n, by simpa [Subtype.ext_iff] using hn⟩
+    H = Subgroup.zpowers (g : G) :=
+  le_antisymm (fun _ hx ↦ (hg ⟨_, hx⟩).imp fun _ ↦ congrArg Subtype.val)
+    (Subgroup.zpowers_le.mpr g.2)
 
 /-- For Fˣ, the scalar action a • x equals multiplication a * x. -/
-lemma units_smul_eq_mul {F : Type*} [Field F] (a x : Fˣ) : a • x = a * x := by
-  ext; simp
+lemma units_smul_eq_mul {F : Type*} [Field F] (a x : Fˣ) : a • x = a * x :=
+  Units.smul_eq_mul ..
 
 /-- The smul set a • H equals the left multiplication image for Fˣ. -/
 lemma units_smul_set_eq_mul_image {F : Type*} [Field F] (H : Subgroup Fˣ) (a : Fˣ) :
-    a • (H : Set Fˣ) = Set.image (fun x => a * x) (H : Set Fˣ) := by
-  ext x
-  simp only [Set.mem_smul_set, SetLike.mem_coe, Set.mem_image]
-  constructor
-  · rintro ⟨y, hy, rfl⟩
-    exact ⟨y, hy, (units_smul_eq_mul a y).symm⟩
-  · rintro ⟨y, hy, rfl⟩
-    exact ⟨y, hy, units_smul_eq_mul a y⟩
+    a • (H : Set Fˣ) = Set.image (fun x ↦ a * x) (H : Set Fˣ) := by
+  ext x; grind only [Set.mem_smul_set, SetLike.mem_coe, Set.mem_image, units_smul_eq_mul]
 
 /-- The cardinality of pow_domain D m equals the ncard of the power image of the coset. -/
 lemma pow_domain_card_eq_ncard_pow_image {F : Type*} [Field F] [DecidableEq F]
     (D : Finset F) (H : Subgroup Fˣ) (a : Fˣ) (m : ℕ)
-    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun x : Fˣ => (x : F))) :
-    (pow_domain D m).card = (Set.image (fun x : Fˣ => x ^ m) (a • (H : Set Fˣ))).ncard := by
+    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun x : Fˣ ↦ (x : F))) :
+    (pow_domain D m).card = (Set.image (fun x : Fˣ ↦ x ^ m) (a • (H : Set Fˣ))).ncard := by
   have h_image_eq : (pow_domain D m : Set F) =
-      (Set.image (fun x : Fˣ => x ^ m) (a • (H : Set Fˣ))).image (fun x : Fˣ => (x : F)) := by
+      (Set.image (fun x : Fˣ ↦ x ^ m) (a • (H : Set Fˣ))).image (fun x : Fˣ ↦ (x : F)) := by
     ext z; simp only [pow_domain, Finset.coe_image, Set.mem_image, hD]
     constructor
-    · rintro ⟨y, hy, rfl⟩
-      obtain ⟨u, hu, rfl⟩ := hy
+    · rintro ⟨_, ⟨u, hu, rfl⟩, rfl⟩
       exact ⟨u ^ m, ⟨u, hu, rfl⟩, rfl⟩
-    · rintro ⟨w, ⟨u, hu, rfl⟩, rfl⟩
+    · rintro ⟨_, ⟨u, hu, rfl⟩, rfl⟩
       exact ⟨u, ⟨u, hu, rfl⟩, rfl⟩
   rw [← Set.ncard_coe_finset, h_image_eq, Set.ncard_image_of_injective _ Units.val_injective]
 
 /-- The ncard of a subgroup H equals the card of a finset D if D is the image of a coset of H. -/
 lemma subgroup_ncard_eq_finset_card {F : Type*} [Field F] [DecidableEq F]
     (D : Finset F) (H : Subgroup Fˣ) (a : Fˣ)
-    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun x : Fˣ => (x : F))) :
+    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun x : Fˣ ↦ (x : F))) :
     (H : Set Fˣ).ncard = D.card := by
-  rw [← ncard_coset_image_eq_ncard_subgroup H a, ← Set.ncard_coe_finset]
-  congr 1
-  exact hD.symm
+  simp only [← ncard_coset_image_eq_ncard_subgroup H a, ← Set.ncard_coe_finset, hD]
 
-/-- The ncard of the power image of a smul coset equals the ncard of the power image of the subgroup. -/
+/-- The ncard of the power image of a smul coset equals the ncard of the power image
+of the subgroup. -/
 lemma ncard_pow_image_smul_coset {F : Type*} [Field F] (H : Subgroup Fˣ) (a : Fˣ) (m : ℕ) :
-    (Set.image (fun x : Fˣ => x ^ m) (a • (H : Set Fˣ))).ncard =
-    (Set.image (fun x : Fˣ => x ^ m) (H : Set Fˣ)).ncard := by
-  rw [units_smul_set_eq_mul_image]
-  exact ncard_pow_image_mul_coset H a m
+    (Set.image (fun x ↦ x ^ m) (a • (H : Set Fˣ))).ncard =
+    (Set.image (fun x ↦ x ^ m) (H : Set Fˣ)).ncard :=
+  units_smul_set_eq_mul_image H a ▸ ncard_pow_image_mul_coset H a m
 
 /-- gcd(m^(k+1), m) = m for any m and k. -/
 lemma gcd_pow_succ_self (m k : ℕ) : Nat.gcd (m ^ (k + 1)) m = m :=
-  Nat.gcd_eq_right (dvd_pow_self _ (Nat.succ_ne_zero _))
+  Nat.gcd_eq_right <| dvd_pow_self _ <| Nat.succ_ne_zero _
 
 /-- The pow_domain of a singleton finset is a singleton. -/
 lemma pow_domain_singleton_card {F : Type*} [CommMonoid F] [DecidableEq F] (x : F) (m : ℕ) :
-    (pow_domain {x} m).card = 1 := by
-  simp only [pow_domain, Finset.image_singleton, Finset.card_singleton]
+    (pow_domain {x} m).card = 1 := by simp [pow_domain]
 
 /-- For a foldable domain D with |D| = m^k, the pow_domain has cardinality m^(k-1). -/
 lemma pow_domain_card_of_foldable {F : Type*} [Field F] [DecidableEq F]
     (D : Finset F) (H : Subgroup Fˣ) (a : Fˣ) (m k : ℕ) (hm : m > 0)
-    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun (x : Fˣ) => (x : F)))
+    (hD : (D : Set F) = (a • (H : Set Fˣ)).image (fun x ↦ ↑x))
     (hk : D.card = m ^ k) :
     (pow_domain D m).card = m ^ (k - 1) := by
-  -- Prove that H is finite
-  have h_finite : Set.Finite (H : Set Fˣ) := by
-    apply subgroup_finite_of_coset_image_finite H a
-    exact hD ▸ D.finite_toSet
-  haveI : Finite H := Set.Finite.to_subtype h_finite
-  -- Get a generator for the cyclic subgroup
-  obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := H)
-  let g' : Fˣ := g.val
-  have hH_eq : H = Subgroup.zpowers g' := finite_subgroup_eq_zpowers_of_generator H g hg
   -- Case split on k
   rcases k with (_ | k)
   · -- k = 0: D is a singleton
@@ -288,21 +235,28 @@ lemma pow_domain_card_of_foldable {F : Type*} [Field F] [DecidableEq F]
     obtain ⟨x, hx⟩ := hk
     rw [hx, pow_domain_singleton_card]
   · -- k > 0: Use the cyclic group formula
+    have h_finite : Set.Finite (H : Set Fˣ) := by
+      apply subgroup_finite_of_coset_image_finite H a
+      exact hD ▸ D.finite_toSet
+    have : Finite H := Set.Finite.to_subtype h_finite
+    obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := H)
+    let g' := g.val
+    have hH_eq : H = Subgroup.zpowers g' := finite_subgroup_eq_zpowers_of_generator H g hg
     simp only [Nat.succ_sub_one]
     have h_pow_eq : (pow_domain D m).card =
-        (Set.image (fun x : Fˣ => x ^ m) (a • (H : Set Fˣ))).ncard :=
+        (Set.image (fun x ↦ x ^ m) (a • (H : Set Fˣ))).ncard :=
       pow_domain_card_eq_ncard_pow_image D H a m hD
-    have h_smul_eq : (Set.image (fun x : Fˣ => x ^ m) (a • (H : Set Fˣ))).ncard =
-        (Set.image (fun x : Fˣ => x ^ m) (H : Set Fˣ)).ncard :=
+    have h_smul_eq : (Set.image (fun x ↦ x ^ m) (a • (H : Set Fˣ))).ncard =
+        (Set.image (fun x ↦ x ^ m) (H : Set Fˣ)).ncard :=
       ncard_pow_image_smul_coset H a m
-    have h_cyclic_formula : (Set.image (fun x : Fˣ => x ^ m) (H : Set Fˣ)).ncard =
+    have h_cyclic_formula : (Set.image (fun x ↦ x ^ m) (H : Set Fˣ)).ncard =
         (H : Set Fˣ).ncard / Nat.gcd (H : Set Fˣ).ncard m :=
       ncard_pow_image_cyclic H g' hH_eq m h_finite
     have h_card_H : (H : Set Fˣ).ncard = m ^ (k + 1) := by
       rw [subgroup_ncard_eq_finset_card D H a hD, hk]
     have h_gcd : Nat.gcd (m ^ (k + 1)) m = m := gcd_pow_succ_self m k
     rw [h_pow_eq, h_smul_eq, h_cyclic_formula, h_card_H, h_gcd]
-    exact Nat.div_eq_of_eq_mul_left hm (by ring)
+    exact Nat.div_eq_of_eq_mul_left hm rfl
 
 /-!
 ### Lemma: Power map on foldable domains is m-to-1
@@ -321,44 +275,37 @@ is exactly m-to-1. This follows from:
 This is a standard result from finite group theory. A complete formal proof would require
 connecting `IsFoldable` to cyclic group theory and proving fiber uniformity for cosets.
 -/
+
 lemma foldable_pow_domain_card {F : Type*} [Field F] [DecidableEq F]
     (D : Finset F) (m : ℕ) (h_foldable : IsFoldable D m) :
     D.card = m * (pow_domain D m).card := by
   -- Extract the subgroup H and coset element a from the foldable domain definition
   obtain ⟨H, a, hD, hdiv⟩ := h_foldable
   -- Prove that H is finite
-  have h_finite : Set.Finite (H : Set Fˣ) := by
-    apply subgroup_finite_of_coset_image_finite H a
-    exact hD ▸ D.finite_toSet
-  haveI : Finite H := Set.Finite.to_subtype h_finite
+  have h_finite : Set.Finite (H : Set Fˣ) :=
+    subgroup_finite_of_coset_image_finite H a (hD ▸ D.finite_toSet)
+  have : Finite H := h_finite.to_subtype
   -- Get a generator for the cyclic subgroup
   obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := H)
-  let g' : Fˣ := g.val
-  have hH_eq : H = Subgroup.zpowers g' := finite_subgroup_eq_zpowers_of_generator H g hg
+  have hH_eq : H = Subgroup.zpowers g.val := finite_subgroup_eq_zpowers_of_generator H g hg
   -- Express D.card in terms of H
-  have h_card_H : (H : Set Fˣ).ncard = D.card := by
-    rw [subgroup_ncard_eq_finset_card D H a hD]
-  -- Key: gcd(|H|, m) = m since m | |H|
-  have h_gcd : Nat.gcd (H : Set Fˣ).ncard m = m := by
-    rw [h_card_H]
-    exact Nat.gcd_eq_right hdiv
-  -- Use the fact that |D^m| = |H| / gcd(|H|, m)
+  have h_card_H : (H : Set Fˣ).ncard = D.card := subgroup_ncard_eq_finset_card D H a hD
+  -- Use the fact that |D^m| = |H| / gcd(|H|, m) = |H| / m (since m | |H|)
   have h_pow_card : (pow_domain D m).card = (H : Set Fˣ).ncard / m := by
-    rw [pow_domain_card_eq_ncard_pow_image D H a m hD]
-    rw [ncard_pow_image_smul_coset]
-    rw [ncard_pow_image_cyclic H g' hH_eq m h_finite]
-    rw [h_gcd]
+    simp only [pow_domain_card_eq_ncard_pow_image D H a m hD, ncard_pow_image_smul_coset,
+      ncard_pow_image_cyclic H g.val hH_eq m h_finite, h_card_H ▸ Nat.gcd_eq_right hdiv]
   -- Now conclude
-  rw [h_pow_card, h_card_H]
-  exact Nat.eq_mul_of_div_eq_right hdiv rfl
+  exact h_pow_card ▸ h_card_H.symm ▸ Nat.eq_mul_of_div_eq_right hdiv rfl
 
--- In the context of FRI and Reed-Solomon codes, it is more convenient to interpret a codeword $f \in \code$ as the evaluations of a univariate polynomial $\poly{f} \in \FF^{<d}[X]$ over a fixed domain of size $n$.
+-- In the context of FRI and Reed-Solomon codes, it is more convenient to interpret a codeword
+-- $f \in \code$ as the evaluations of a univariate polynomial $\poly{f} \in \FF^{<d}[X]$ over a
+-- fixed domain of size $n$.
 
 /-- Evaluation of polynomials on a domain D (subset of F) as a linear map. -/
 def evalOn {F : Type*} [Field F] (D : Finset F) : Polynomial F →ₗ[F] (D → F) where
-  toFun p := fun x => p.eval x
-  map_add' p q := by ext x; simp
-  map_smul' a p := by ext x; simp
+  toFun p := fun x ↦ p.eval x
+  map_add' _ _ := by ext; simp
+  map_smul' _ _ := by ext; simp
 
 /-- The Reed-Solomon code over field F, evaluation domain D, and degree d.
 
@@ -368,7 +315,8 @@ This is the set of evaluations over D of univariate polynomials of degree less t
 The rate is ρ := d/|D| and the minimum distance is 1 - ρ.
 
 **Reference:** Definition 2.1 in Section 2 of the paper. -/
-def reedSolomon {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (d : ℕ) : Submodule F (D → F) :=
+def reedSolomon {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (d : ℕ) :
+    Submodule F (D → F) :=
   (Polynomial.degreeLT F d).map (evalOn D)
 
 /-- For each z in D^m, Block(D, m, z) is the set of y in D such that y^m = z.
@@ -390,11 +338,13 @@ Fold(f, m, α): D^m → F is defined by:
 - Interpolate unique polynomial p_{f,z} of degree < m with p_{f,z}(y) = f(y) for y ∈ Block(z)
 - Fold(f, m, α)(z) := p_{f,z}(α)
 
-**Key Property (Remark 4.3):** If f ∈ RS[F, D, d] then Fold(f, m, α) ∈ RS[F, D^m, d/m] for all α ∈ F.
+**Key Property (Remark 4.3):** If f ∈ RS[F, D, d] then Fold(f, m, α) ∈ RS[F, D^m, d/m]
+for all α ∈ F.
 This property ensures that honest folding preserves Reed-Solomon code membership.
 
 **Reference:** Definition 4.2 (page 8). -/
-def Fold {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (f : F → F) (alpha : F) (z : F) : F :=
+noncomputable def Fold {F : Type*} [Field F] [DecidableEq F]
+    (D : Finset F) (m : ℕ) (f : F → F) (alpha : F) (z : F) : F :=
   (Lagrange.interpolate (Block D m z) id f).eval alpha
 
 /-
@@ -402,14 +352,21 @@ def Fold {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (f : F �
     \item Initial setting:
     \begin{itemize}[noitemsep]
         \item a field $\FF$;
-        \item an evaluation domain $\evaldomain_0 \subseteq \FF$ that is a multiplicative coset of $\FF^*$;
-        \item an initial degree bound $\degree_0 \in \NN$ such that $\degree_0 \leq |\evaldomain_0|/2$;
-        \item an initial code $\code_0 := \RS[\FF, \evaldomain_0, \degree_0]$ with rate $\rate := \degree_0/|\evaldomain_0|$;
+        \item an evaluation domain $\evaldomain_0 \subseteq \FF$ that is a
+              multiplicative coset of $\FF^*$;
+        \item an initial degree bound $\degree_0 \in \NN$ such that
+              $\degree_0 \leq |\evaldomain_0|/2$;
+        \item an initial code $\code_0 := \RS[\FF, \evaldomain_0, \degree_0]$
+              with rate $\rate := \degree_0/|\evaldomain_0|$;
     \end{itemize}
     \item Protocol parameters:
     \begin{itemize}[noitemsep]
-        \item a number of folding rounds $\NumberFRIFoldings \in \NN$ and a total number of rounds $\numberofrounds := \NumberFRIFoldings + 1$;
-        \item a sequence of folding parameters $\numberoffunctions_1, \dots, \numberoffunctions_\NumberFRIFoldings \in \NN$ such that the order of $\evaldomain_0$ is divisible by $\prod_{i=1}^{\NumberFRIFoldings} \numberoffunctions_i$;
+        \item a number of folding rounds $\NumberFRIFoldings \in \NN$
+              and a total number of rounds $\numberofrounds := \NumberFRIFoldings + 1$;
+        \item a sequence of folding parameters
+              $\numberoffunctions_1, \dots, \numberoffunctions_\NumberFRIFoldings \in \NN$
+              such that the order of $\evaldomain_0$ is divisible by
+              $\prod_{i=1}^{\NumberFRIFoldings} \numberoffunctions_i$;
         \item a query repetition parameter $\NumberFRIRepetitions \in \NN$.
     \end{itemize}
 \end{itemize}
@@ -430,7 +387,10 @@ structure FRIParameters (F : Type*) [Field F] [DecidableEq F] where
 \noindent For convenience, we define for every $i \in [\NumberFRIFoldings]$:
 \begin{itemize}[noitemsep]
     \item the $i$-th degree bound $d_i := d_{i-1}/m_i$;
-    \item the $i$-th evaluation domain $\evaldomain_{i} := \evaldomain_{i-1}^{\numberoffunctions_i} = \{x^{\numberoffunctions_i}: x \in \evaldomain_{i-1}\}$ of order $|\evaldomain_i| = |\evaldomain_{i-1}|/\numberoffunctions_i$;
+    \item the $i$-th evaluation domain
+          $\evaldomain_{i} := \evaldomain_{i-1}^{\numberoffunctions_i}
+          = \{x^{\numberoffunctions_i}: x \in \evaldomain_{i-1}\}$
+          of order $|\evaldomain_i| = |\evaldomain_{i-1}|/\numberoffunctions_i$;
     \item the $i$-th Reed-Solomon code $\code_i := \RS[\FF, \evaldomain_i, \degree_i]$.
 \end{itemize}
 -/
@@ -445,52 +405,50 @@ def FRI_domain {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) : ℕ
 The key insight is that D_i should be foldable with respect to the product of remaining m's:
 ∏ j ∈ {i, i+1, ..., num_foldings-1}, m j
 
-We call this `FRI_prod_tail`. Then D_i being foldable with m_i follows since m_i divides the product.
+We call this `FRI_prod_tail`. Then D_i being foldable with m_i follows since
+m_i divides the product.
 -/
 
 /-- Product of m_j for indices j ≥ i -/
 def FRI_prod_tail {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) : ℕ :=
-  ∏ j ∈ (Finset.univ : Finset (Fin P.num_foldings)).filter (fun j : Fin P.num_foldings => i ≤ (j : ℕ)), P.m j
+  ∏ j ∈ (Finset.univ : Finset (Fin P.num_foldings)).filter
+    (fun j : Fin P.num_foldings => i ≤ (j : ℕ)), P.m j
 
 /-- FRI_prod_tail 0 equals the full product -/
 lemma FRI_prod_tail_zero {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) :
     FRI_prod_tail P 0 = ∏ j, P.m j := by
-  simp only [FRI_prod_tail, Nat.zero_le, Finset.filter_true_of_mem, Finset.mem_univ, implies_true]
+  simp [FRI_prod_tail]
 
 /-- FRI_prod_tail for i ≥ num_foldings equals 1 -/
-lemma FRI_prod_tail_ge {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (hi : P.num_foldings ≤ i) :
+lemma FRI_prod_tail_ge {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F)
+    (i : ℕ) (hi : P.num_foldings ≤ i) :
     FRI_prod_tail P i = 1 := by
   simp only [FRI_prod_tail]
   rw [Finset.filter_eq_empty_iff.mpr, Finset.prod_empty]
   intro j _
-  simp
-  omega
+  grind
 
 /-- FRI_prod_tail splits as m_i * FRI_prod_tail (i+1) -/
-lemma FRI_prod_tail_split {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (hi : i < P.num_foldings) :
+lemma FRI_prod_tail_split {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (i : ℕ) (hi : i < P.num_foldings) :
     FRI_prod_tail P i = P.m ⟨i, hi⟩ * FRI_prod_tail P (i + 1) := by
   simp only [FRI_prod_tail]
-  have h_mem : (⟨i, hi⟩ : Fin P.num_foldings) ∈ Finset.univ.filter (fun j : Fin P.num_foldings => i ≤ (j : ℕ)) := by
-    simp
-  conv_lhs => rw [← Finset.insert_erase h_mem, Finset.prod_insert (Finset.notMem_erase _ _)]
+  have h_mem : (⟨i, hi⟩ : Fin P.num_foldings) ∈
+      Finset.univ.filter (fun j : Fin P.num_foldings ↦ i ≤ (j : ℕ)) := by grind
+  rw [← Finset.mul_prod_erase _ _ h_mem]
   congr 1
   apply Finset.prod_congr
   · ext j
-    simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · intro ⟨hne, hle⟩
-      have : (j : ℕ) ≠ i := fun h => hne (by ext; exact h)
-      omega
-    · intro h
-      constructor
-      · intro heq; simp only [Fin.ext_iff] at heq; omega
-      · omega
-  · intros; rfl
+    simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and,
+      Fin.val_ne_iff.symm]
+    omega
+  · intro _ _; rfl
 
 /-- The power image of a foldable set is a coset -/
-lemma pow_domain_is_coset {F : Type*} [Field F] [DecidableEq F] {D : Finset F} {m : ℕ} (h : IsFoldable D m) :
+lemma pow_domain_is_coset {F : Type*} [Field F] [DecidableEq F] {D : Finset F} {m : ℕ}
+    (h : IsFoldable D m) :
     ∃ (H' : Subgroup Fˣ) (a' : Fˣ),
-      (pow_domain D m : Set F) = (a' • (H' : Set Fˣ)).image (fun (x : Fˣ) => (x : F)) := by
+      (pow_domain D m : Set F) = (a' • (H' : Set Fˣ)).image (fun (x : Fˣ) ↦ (x : F)) := by
   obtain ⟨H, a, hD, hdiv⟩ := h
   use H.map (zpowGroupHom m), a ^ m
   ext z
@@ -501,31 +459,22 @@ lemma pow_domain_is_coset {F : Type*} [Field F] [DecidableEq F] {D : Finset F} {
     simp only [Set.mem_smul_set, SetLike.mem_coe] at hu
     obtain ⟨h', hH, rfl⟩ := hu
     simp only [Set.mem_smul_set, SetLike.mem_coe, Subgroup.mem_map, zpowGroupHom_apply]
-    refine ⟨(a * h') ^ m, ?_, rfl⟩
-    refine ⟨h' ^ m, ⟨h', hH, ?_⟩, ?_⟩
+    refine ⟨(a * h') ^ m, ⟨h' ^ m, ⟨h', hH, ?_⟩, ?_⟩, rfl⟩
     · simp
     · ext; simp [mul_pow]
   · rintro ⟨w, hw, hwz⟩
-    simp only [Set.mem_smul_set, SetLike.mem_coe, Subgroup.mem_map, zpowGroupHom_apply] at hw
+    simp only [Set.mem_smul_set, SetLike.mem_coe, Subgroup.mem_map, zpowGroupHom_apply,
+      zpow_natCast] at hw
     obtain ⟨y', ⟨h', hH, hy'⟩, hw'⟩ := hw
-    simp only [zpow_natCast] at hy'
-    have hw'' : (a : F) ^ m * (y' : F) = (w : F) := by
-      have : a ^ m * y' = w := by
-        ext
-        simp only [Units.val_mul, Units.val_pow_eq_pow_val] at hw' ⊢
-        exact congrArg Units.val hw'
-      simp only [← Units.val_mul, ← Units.val_pow_eq_pow_val, this]
+    have hw'' : (a : F) ^ m * (y' : F) = (w : F) := by simp [← hw']
     refine ⟨(a * h' : F), ⟨a * h', ?_, rfl⟩, ?_⟩
-    · simp only [Set.mem_smul_set, SetLike.mem_coe]
-      exact ⟨h', hH, by ext; simp⟩
-    · rw [← hwz, ← hw'', ← hy']
-      simp [mul_pow]
+    · simpa only [Set.mem_smul_set, SetLike.mem_coe] using ⟨h', hH, by ext; simp⟩
+    · simp only [← hwz, ← hw'', ← hy', mul_pow, Units.val_pow_eq_pow_val]
 
 /-- Foldability is inherited by divisors -/
 lemma IsFoldable.of_dvd' {F : Type*} [Field F] [DecidableEq F] {D : Finset F} {m n : ℕ}
-    (h : IsFoldable D m) (hd : n ∣ m) : IsFoldable D n := by
-  obtain ⟨H, a, hD, hdiv⟩ := h
-  exact ⟨H, a, hD, Nat.dvd_trans hd hdiv⟩
+    (h : IsFoldable D m) (hd : n ∣ m) : IsFoldable D n :=
+  let ⟨H, a, hD, hdiv⟩ := h; ⟨H, a, hD, hd.trans hdiv⟩
 
 /-- Key lemma: pow_domain of (m*n)-foldable set is n-foldable -/
 lemma IsFoldable_pow_domain {F : Type*} [Field F] [DecidableEq F] {D : Finset F} {m n : ℕ}
@@ -534,34 +483,22 @@ lemma IsFoldable_pow_domain {F : Type*} [Field F] [DecidableEq F] {D : Finset F}
   obtain ⟨H', a', hD'⟩ := pow_domain_is_coset (hfold.of_dvd' (dvd_mul_right m n))
   refine ⟨H', a', hD', ?_⟩
   obtain ⟨H, a, hD, hdiv⟩ := hfold
-  have hcard : D.card = m * (pow_domain D m).card :=
-    foldable_pow_domain_card D m ⟨H, a, hD, Nat.dvd_trans (dvd_mul_right m n) hdiv⟩
-  rw [hcard] at hdiv
-  exact (Nat.mul_dvd_mul_iff_left hm).mp hdiv
+  exact Nat.dvd_of_mul_dvd_mul_left hm <|
+    foldable_pow_domain_card D m ⟨H, a, hD, (dvd_mul_right m n).trans hdiv⟩ ▸ hdiv
 
 /-- Strengthened foldability: FRI_domain P i is foldable with prod_tail -/
 lemma FRI_domain_foldable_strong {F : Type*} [Field F] [DecidableEq F]
     (P : FRIParameters F) (i : ℕ) (hi : i ≤ P.num_foldings) :
     IsFoldable (FRI_domain P i) (FRI_prod_tail P i) := by
   induction i with
-  | zero =>
-    rw [FRI_domain, FRI_prod_tail_zero]
-    exact P.h_D0_foldable
+  | zero => simpa [FRI_domain, FRI_prod_tail_zero] using P.h_D0_foldable
   | succ i ih =>
     by_cases h : i < P.num_foldings
-    · -- i < num_foldings, so D_{i+1} = pow_domain D_i m_i
-      have hi' : i ≤ P.num_foldings := Nat.le_of_lt h
-      specialize ih hi'
-      rw [FRI_domain]
-      simp only [h, ↓reduceDIte]
-      -- ih says: IsFoldable (FRI_domain P i) (FRI_prod_tail P i)
-      -- We have FRI_prod_tail P i = P.m ⟨i, h⟩ * FRI_prod_tail P (i+1)
+    · specialize ih h.le
+      simp only [FRI_domain, h, ↓reduceDIte]
       rw [FRI_prod_tail_split P i h] at ih
-      -- Now apply IsFoldable_pow_domain
       exact IsFoldable_pow_domain ih (P.h_m_pos ⟨i, h⟩)
-    · -- i ≥ num_foldings contradicts hi : i + 1 ≤ num_foldings
-      push_neg at h
-      omega
+    · grind
 
 /-!
 ### Lemma: Each FRI domain is foldable
@@ -571,13 +508,12 @@ domain D_i is foldable with respect to the corresponding folding parameter m_i.
 
 This follows from `FRI_domain_foldable_strong` since m_i divides FRI_prod_tail P i.
 -/
+
 lemma FRI_domain_foldable {F : Type*} [Field F] [DecidableEq F]
     (P : FRIParameters F) (i : Fin P.num_foldings) :
-    IsFoldable (FRI_domain P i) (P.m i) := by
-  have hstrong := FRI_domain_foldable_strong P i (Nat.le_of_lt i.isLt)
-  apply hstrong.of_dvd'
-  rw [FRI_prod_tail_split P i i.isLt]
-  exact dvd_mul_right (P.m i) _
+    IsFoldable (FRI_domain P i) (P.m i) :=
+  (FRI_domain_foldable_strong P i i.isLt.le).of_dvd' <|
+    FRI_prod_tail_split P i i.isLt ▸ dvd_mul_right (P.m i) _
 
 /-- The i-th degree bound d_i -/
 def FRI_degree {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) : ℕ → ℕ
@@ -585,11 +521,14 @@ def FRI_degree {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) : ℕ
   | i + 1 => if h : i < P.num_foldings then FRI_degree P i / (P.m ⟨i, h⟩) else 0
 
 /-- The i-th Reed-Solomon code C_i -/
-def FRI_code {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) : Submodule F (FRI_domain P i → F) :=
+def FRI_code {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) :
+    Submodule F (FRI_domain P i → F) :=
   reedSolomon (FRI_domain P i) (FRI_degree P i)
 
 /-
-Finally, given an entry $z \in \evaldomain_0$ and round number $i \in \{0, \dots, \NumberFRIFoldings\}$, we define the following shorthand notation consistent with the definitions of the ``local fold check'' below:
+Finally, given an entry $z \in \evaldomain_0$ and round number
+$i \in \{0, \dots, \NumberFRIFoldings\}$, we define the following shorthand notation
+consistent with the definitions of the ``local fold check'' below:
 \begin{equation}\label{eq:def-power-with-parenthesis}
     z^{(i)} := \begin{cases}
         z, & i=0, \\
@@ -603,29 +542,39 @@ def folded_query {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (z 
   | i + 1 => if h : i < P.num_foldings then (folded_query P z i) ^ (P.m ⟨i, h⟩) else 0
 
 /-- z^(i) is in D_i if z is in D_0 -/
-lemma folded_query_in_domain {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (z : F) (hz : z ∈ P.D_0) (i : ℕ) :
+lemma folded_query_in_domain {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (z : F) (hz : z ∈ P.D_0) (i : ℕ) :
     i ≤ P.num_foldings → folded_query P z i ∈ FRI_domain P i := by
-      induction' i with i ih generalizing z <;> simp_all +decide [ FRI_domain, folded_query ];
-      split_ifs <;> simp_all +decide [ pow_domain ];
-      · exact fun _ => ⟨ _, ih z hz ( Nat.le_of_succ_le ‹_› ), rfl ⟩;
-      · linarith
+  induction i generalizing z with
+  | zero => exact fun _ ↦ hz
+  | succ i ih =>
+    intro hi
+    simp only [FRI_domain, folded_query]
+    split_ifs with h
+    · simp only [pow_domain, Finset.mem_image]
+      exact ⟨_, ih z hz (Nat.le_of_succ_le hi), rfl⟩
+    · omega
 
 /-
 \begin{itemize}[leftmargin=10pt]
     \item \textbf{Initial function.} Let $f_0\colon \evaldomain_0 \to \FF$ be an initial function.
     \item \textbf{Folding phase.} For every round $i = 1, \dots, \NumberFRIFoldings$:
     \begin{enumerate}
-        \item \textbf{Folding challenge.} The verifier sends a challenges $\verifiermessage_{i} \gets \FF$.
-        \item \textbf{Send folded function.} The prover sends a function $f_i\colon \evaldomain_i \to \FF$.
+        \item \textbf{Folding challenge.} The verifier sends a challenges
+          $\verifiermessage_{i} \gets \FF$.
+        \item \textbf{Send folded function.} The prover sends a function
+          $f_i\colon \evaldomain_i \to \FF$.
     \end{enumerate}
-    \item \textbf{Query phase.} For every repetition $j = 1, \dots, \NumberFRIRepetitions$, the verifier samples $s_j \gets \evaldomain_0$.
+    \item \textbf{Query phase.} For every repetition $j = 1, \dots, \NumberFRIRepetitions$,
+          the verifier samples $s_j \gets \evaldomain_0$.
 \end{itemize}
 -/
 /--
 The FRI transcript containing the prover's folded functions, verifier challenges, and query points.
 
 **Indexing convention (Lean vs Paper):**
-- In the paper: the transcript is (α₁, f₁, ..., αₖ, fₖ, s) where f₀ is the initial function (separate)
+- In the paper: the transcript is (α₁, f₁, ..., αₖ, fₖ, s) where f₀ is the initial
+  function (separate)
 - In Lean: `T.f i` represents f_{i+1} from the paper (0-indexed), so:
   - `T.f 0` = f₁ (first folded function)
   - `T.f i` = f_{i+1}
@@ -658,13 +607,11 @@ def FRI_get_val {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f_0
   if h0 : i.val = 0 then
     if hx : x ∈ P.D_0 then f_0 ⟨x, hx⟩ else 0
   else
-    have hi : i.val - 1 < P.num_foldings := by omega
+    have hi : i.val - 1 < P.num_foldings := by grind
     -- The domain at round i is FRI_domain P (i-1+1), which equals FRI_domain P i
     -- T.f ⟨i-1, hi⟩ expects an element of FRI_domain P ((i-1)+1) = FRI_domain P i
     if hx : x ∈ FRI_domain P i then
-      -- Convert hx to the right type using the fact that i = (i-1) + 1
-      have h_idx : i.val = (i.val - 1) + 1 := by omega
-      have hx' : x ∈ FRI_domain P ((i.val - 1) + 1) := by rw [← h_idx]; exact hx
+      have hx' : x ∈ FRI_domain P ((i.val - 1) + 1) := by grind
       T.f ⟨i.val - 1, hi⟩ ⟨x, hx'⟩
     else 0
 
@@ -722,6 +669,7 @@ decreasing_by
   simp_wf
   omega
 
+open scoped Classical in
 /-- The set of Green nodes at layer i.
 
 G_i := {x ∈ D_i : FRI_is_green(i, x)}
@@ -729,22 +677,28 @@ G_i := {x ∈ D_i : FRI_is_green(i, x)}
 This is the set of nodes where all verifier checks pass along paths from the root.
 
 **Reference:** Used in soundness proof on page 11 (Section 5.1). -/
-def FRI_green_set {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f_0 : P.D_0 → F)
-    (T : FRITranscript P) (i : ℕ) : Finset F :=
+noncomputable def FRI_green_set {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (f_0 : P.D_0 → F) (T : FRITranscript P) (i : ℕ) : Finset F :=
   (FRI_domain P i).filter (FRI_is_green P f_0 T i)
 
 /-
 \item \textbf{Verifier decision phase:}
     \begin{enumerate}
-        \item \textbf{Final function check.} The verifier reads the final function $f_\NumberFRIFoldings$ in full and asserts that $f_\NumberFRIFoldings \in \code_\NumberFRIFoldings$.
-        \item \textbf{Local fold checks.} For every repetition $j = 1, \dots, \NumberFRIRepetitions$:
+        \item \textbf{Final function check.} The verifier reads the final function
+              $f_\NumberFRIFoldings$ in full and asserts that
+              $f_\NumberFRIFoldings \in \code_\NumberFRIFoldings$.
+        \item \textbf{Local fold checks.} For every repetition
+              $j = 1, \dots, \NumberFRIRepetitions$:
         \begin{itemize}
             \item Set $s_j^{(0)} = s_j$.
             \item For every folding round $i = 1, \dots, \NumberFRIFoldings$:
                 \begin{itemize}
                     \item Set $s_j^{(i)} := {(s_j^{(i-1)})}^{\numberoffunctions_i} $.
-                    \item Query $\foldfunction(f_{i-1}, {\numberoffunctions_i}, \verifiermessage_{i})(s_j^{(i)})$. This involves querying $f_{i-1}$ at all the points $x \in \Block(s_j^{(i)})$.
-                    \item Assert that $\foldfunction(f_{i-1},{\numberoffunctions_i}, \verifiermessage_{i})(s_j^{(i)}) = f_i(s_j^{(i)})$.
+                    \item Query $\foldfunction(f_{i-1}, {\numberoffunctions_i},
+                          \verifiermessage_{i})(s_j^{(i)})$. This involves querying $f_{i-1}$
+                          at all the points $x \in \Block(s_j^{(i)})$.
+                    \item Assert that $\foldfunction(f_{i-1},{\numberoffunctions_i},
+                          \verifiermessage_{i})(s_j^{(i)}) = f_i(s_j^{(i)})$.
                 \end{itemize}
         \end{itemize}
     \end{enumerate}
@@ -754,71 +708,64 @@ def FRI_green_set {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f
 def FRI_final_oracle {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f_0 : P.D_0 → F)
     (T : FRITranscript P) : FRI_domain P P.num_foldings → F :=
   if h : P.num_foldings = 0 then
-    fun x =>
-      have hx : x.val ∈ P.D_0 := by
-        have := x.property
-        simp only [FRI_domain, h] at this
-        exact this
+    fun x ↦
+      have hx : x.val ∈ P.D_0 := by grind [FRI_domain]
       f_0 ⟨x.val, hx⟩
   else
-    fun x =>
-      have hi : P.num_foldings - 1 < P.num_foldings := Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.one_pos
-      -- T.f ⟨k-1, hi⟩ expects element of FRI_domain P ((k-1)+1) = FRI_domain P k
-      have h_idx : P.num_foldings = (P.num_foldings - 1) + 1 := by omega
-      have hx' : x.val ∈ FRI_domain P ((P.num_foldings - 1) + 1) := by rw [← h_idx]; exact x.property
-      T.f ⟨P.num_foldings - 1, hi⟩ ⟨x.val, hx'⟩
+    fun x ↦
+      have hx' : x.val ∈ FRI_domain P ((P.num_foldings - 1) + 1) := by grind
+      T.f ⟨P.num_foldings - 1, Nat.sub_one_lt h⟩ ⟨x.val, hx'⟩
 
 /-- Get the oracle function at round i (for i : Fin (num_foldings + 1)).
     Round 0 returns f_0, rounds 1..k return T.f (i-1). -/
 def FRI_f {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f_0 : P.D_0 → F)
     (T : FRITranscript P) (i : Fin (P.num_foldings + 1)) : FRI_domain P i → F :=
   if h0 : i.val = 0 then
-    fun x =>
-      have hx : x.val ∈ P.D_0 := by
-        have := x.property
-        simp only [FRI_domain, h0] at this
-        exact this
+    fun x ↦
+      have hx : x.val ∈ P.D_0 := by simpa only [FRI_domain, h0] using x.property
       f_0 ⟨x.val, hx⟩
   else
-    have hi : i.val - 1 < P.num_foldings := by omega
-    fun x =>
-      have h_idx : i.val = (i.val - 1) + 1 := by omega
-      have hx' : x.val ∈ FRI_domain P ((i.val - 1) + 1) := by rw [← h_idx]; exact x.property
+    have hi : i.val - 1 < P.num_foldings := by grind
+    fun x ↦
+      have h_idx : i.val = (i.val - 1) + 1 := (Nat.succ_pred_eq_of_pos (Nat.pos_of_ne_zero h0)).symm
+      have hx' : x.val ∈ FRI_domain P ((i.val - 1) + 1) := h_idx ▸ x.property
       T.f ⟨i.val - 1, hi⟩ ⟨x.val, hx'⟩
 
-/-- The verifier accepts if the final function is a codeword and all local fold checks pass for the sampled query points. -/
-def FRI_verifier_accepts {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (f_0 : P.D_0 → F)
+/-- The verifier accepts if the final function is a codeword and all local fold checks
+pass for the sampled query points. -/
+def FRI_verifier_accepts {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (f_0 : P.D_0 → F)
     (T : FRITranscript P) : Prop :=
   let final_check := FRI_final_oracle P f_0 T ∈ FRI_code P P.num_foldings
   let local_checks := ∀ (j : Fin P.q_rep) (i : Fin P.num_foldings),
     FRI_local_check P f_0 T (T.s j) i
   final_check ∧ local_checks
 
-/-
-We will now \emph{color} the graph to reflect the verifier's observations and its eventual output.
-Roughly, our coloring therefore considers all such paths and marks them as $\Red$ if any of the verifier's assertions fail, and $\Green$ otherwise.
--/
-lemma FRI_domain_step_prop {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) (x : F) (hx : x ∈ FRI_domain P i) :
+/-- If x is in the i-th FRI domain, then x^m_i is in the (i+1)-th domain. -/
+lemma FRI_domain_step_prop {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F)
+    (i : ℕ) (h : i < P.num_foldings) (x : F) (hx : x ∈ FRI_domain P i) :
     x ^ (P.m ⟨i, h⟩) ∈ FRI_domain P (i + 1) := by
-  rw [FRI_domain]
-  simp [h]
-  unfold pow_domain
-  exact Finset.mem_image_of_mem _ hx
+  simp only [FRI_domain, h, ↓reduceDIte, pow_domain]
+  grind
 
 /-- Helper lemma: D_{i+1} = D_i^{m_{i+1}} -/
-lemma FRI_domain_succ_eq {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) :
+lemma FRI_domain_succ_eq {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) :
     FRI_domain P (i + 1) = pow_domain (FRI_domain P i) (P.m ⟨i, h⟩) := by
-      rw [FRI_domain]; simp [h]
+  simp only [FRI_domain, dif_pos h]
 
 /-- Helper lemma: d_{i+1} = d_i / m_{i+1} -/
-lemma FRI_degree_succ_eq {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) :
-    FRI_degree P (i + 1) = FRI_degree P i / P.m ⟨i, h⟩ := by
-      rw [FRI_degree]; simp [h]
+lemma FRI_degree_succ_eq {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) :
+    FRI_degree P (i + 1) = FRI_degree P i / P.m ⟨i, h⟩ :=
+  dif_pos h
 
 /-
-the $\Green$ nodes in the graph correspond to subsets $W_i$ of the evaluation domains $\evaldomain_i$ where the $\foldfunction$ function was applied honestly, that is
+the $\Green$ nodes in the graph correspond to subsets $W_i$ of the evaluation domains
+$\evaldomain_i$ where the $\foldfunction$ function was applied honestly, that is
 \(
-    \restrictedfun{f_i}{W_i} = \restrictedfun{\foldfunction(f_{i-1}, \numberoffunctions_i, \verifiermessage)}{W_i}.
+    \restrictedfun{f_i}{W_i}
+      = \restrictedfun{\foldfunction(f_{i-1}, \numberoffunctions_i, \verifiermessage)}{W_i}.
 \)
 -/
 
@@ -835,7 +782,8 @@ noncomputable def PowersBound (ρ : ℝ) : ℝ := (1 + ρ) / 2
 def FRI_delta_star (bound : ℝ) (delta : ℝ) : ℝ :=
   min delta (1 - bound)
 
-def FRI_error_fold (P : FRIParameters F) (bound : ℝ) (errorstar : ℕ → ℝ → ℝ) (i : Fin P.num_foldings) (delta : ℝ) : ℝ :=
+def FRI_error_fold (P : FRIParameters F) (bound : ℝ) (errorstar : ℕ → ℝ → ℝ)
+    (i : Fin P.num_foldings) (delta : ℝ) : ℝ :=
   errorstar (P.m i) (FRI_delta_star bound delta)
 
 def FRI_error_query (P : FRIParameters F) (bound : ℝ) (delta : ℝ) : ℝ :=
@@ -855,17 +803,16 @@ noncomputable def PowersError {F : Type*} [Fintype F] (m : ℕ) (d : ℕ) (ρ : 
   ((m - 1 : ℝ) * d) / (ρ * Fintype.card F)
 
 /-- Cast of C_{i+1} to the type expected by FoldingBadEvent -/
-def FRI_code_cast {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) :
+def FRI_code_cast {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ)
+    (h : i < P.num_foldings) :
     Submodule F ({ x // x ∈ pow_domain (FRI_domain P i) (P.m ⟨i, h⟩) } → F) :=
-  let e : { x // x ∈ pow_domain (FRI_domain P i) (P.m ⟨i, h⟩) } ≃ { x // x ∈ FRI_domain P (i + 1) } :=
-    Equiv.subtypeEquiv (Equiv.refl F) (fun x => by
-      have h_domain_succ : FRI_domain P (i + 1) = pow_domain (FRI_domain P i) (P.m ⟨i, h⟩) := by
-        apply FRI_domain_succ_eq P i h;
-      simp [h_domain_succ])
-  (FRI_code P (i + 1)).map (LinearEquiv.funCongrLeft F F e)
+  (FRI_code P (i + 1)).map <|
+    LinearEquiv.funCongrLeft F F <|
+      Equiv.subtypeEquiv (Equiv.refl F) (fun _ ↦ by simp [FRI_domain_succ_eq P i h])
 
 /-
-Helper function to extend a function defined on a domain to the whole field by setting it to 0 outside the domain.
+Helper function to extend a function defined on a domain to the whole field
+by setting it to 0 outside the domain.
 -/
 /-- Helper to extend a function on a domain to the whole field by zero -/
 def extend_by_zero {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (f : D → F) : F → F :=
@@ -874,16 +821,16 @@ def extend_by_zero {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (f : D �
 /-
 Lemma: If $S \subseteq D_i$, then $S^{m_i} \subseteq D_{i+1}$.
 -/
-lemma FRI_pow_domain_subset {F : Type*} [Field F] [DecidableEq F] (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings) (S : Finset F) (hS : S ⊆ FRI_domain P i) :
-    pow_domain S (P.m ⟨i, h⟩) ⊆ FRI_domain P (i + 1) := by
-  intro z hz
-  rw [pow_domain] at hz
-  rcases (Finset.mem_image.mp hz) with ⟨x, hx, rfl⟩
-  apply FRI_domain_step_prop P i h x
-  apply hS hx
+lemma FRI_pow_domain_subset {F : Type*} [Field F] [DecidableEq F]
+    (P : FRIParameters F) (i : ℕ) (h : i < P.num_foldings)
+    (S : Finset F) (hS : S ⊆ FRI_domain P i) :
+    pow_domain S (P.m ⟨i, h⟩) ⊆ FRI_domain P (i + 1) :=
+  Finset.image_subset_iff.mpr fun x hx => FRI_domain_step_prop P i h x (hS hx)
 
 /-
-We define the bad event for the folding lemma, which corresponds to the existence of a large set $S$ where the folded function agrees with a codeword, but the original function does not agree with any codeword on $S$.
+We define the bad event for the folding lemma, which corresponds to the existence of a
+large set $S$ where the folded function agrees with a codeword, but the original function
+does not agree with any codeword on $S$.
 -/
 /-- The bad event for the folding lemma -/
 def Folding_Bad_Event {F : Type*} [Field F] [DecidableEq F]
@@ -900,7 +847,8 @@ def Folding_Bad_Event {F : Type*} [Field F] [DecidableEq F]
     (∀ (v : D → F), v ∈ reedSolomon D d →
       ¬ ∀ x, x ∈ S → extend_by_zero D f x = extend_by_zero D v x)
 
-/-- A proximity generator is a function that takes a size m and returns a probability mass function over vectors of length m.
+/-- A proximity generator is a function that takes a size m and returns a probability
+mass function over vectors of length m.
 
 Used to generate random coefficients for linear combinations in mutual correlated agreement.
 
@@ -926,7 +874,8 @@ def BadEvent {F : Type*} [Field F] [DecidableEq F] {L : Type*} [Fintype L]
 Powers(m; r) := (1, r, r², ..., r^{m-1}) for uniform random r ∈ F.
 
 **Reference:** Definition 2.4 (page 4). -/
-def powersGenerator {F : Type*} [Field F] [DecidableEq F] [Fintype F] [Nonempty F] : ProximityGenerator F :=
+noncomputable def powersGenerator {F : Type*} [Field F] [DecidableEq F]
+    [Fintype F] [Nonempty F] : ProximityGenerator F :=
   fun _m => (PMF.uniformOfFintype F).map (fun r i => r ^ (i : ℕ))
 
 /-- Mutual correlated agreement property.
@@ -938,7 +887,8 @@ the probability of the bad event is bounded by err*(C, m, δ).
 This is the key property used to prove FRI's folding soundness.
 
 **Reference:** Definition 2.2 (page 3-4). -/
-def MutualCorrelatedAgreement {F : Type*} [Field F] [DecidableEq F] [MeasurableSpace F] [DiscreteMeasurableSpace F] {L : Type*} [Fintype L]
+def MutualCorrelatedAgreement {F : Type*} [Field F] [DecidableEq F]
+    [MeasurableSpace F] [DiscreteMeasurableSpace F] {L : Type*} [Fintype L]
     (Gen : ProximityGenerator F)
     (C : Submodule F (L → F))
     (bound : ℝ)
@@ -948,65 +898,68 @@ def MutualCorrelatedAgreement {F : Type*} [Field F] [DecidableEq F] [MeasurableS
     (Gen m).toMeasure {r | BadEvent C m f δ r} ≤ ENNReal.ofReal (errorstar m δ)
 
 /-
-We define functions $f_1,\dots,f_m\colon \evaldomain^\numberoffunctions \rightarrow \FF$ so that $\foldfunction(f, \numberoffunctions, r) = \sum_{i=1}^\numberoffunctions r^{i-1} f_i$.
-Recall the polynomials $\poly{p}_{f,z}$ as defined in \cref{def:foldfunction}. We let $f_i$ be the function that maps $z$ to the $i$-th coefficient of $\poly{p}_{f,z}$.
+We define functions $f_1,\dots,f_m\colon \evaldomain^\numberoffunctions \rightarrow \FF$
+so that $\foldfunction(f, \numberoffunctions, r) = \sum_{i=1}^\numberoffunctions r^{i-1} f_i$.
+Recall the polynomials $\poly{p}_{f,z}$ as defined in \cref{def:foldfunction}.
+We let $f_i$ be the function that maps $z$ to the $i$-th coefficient of $\poly{p}_{f,z}$.
 -/
 /-- The i-th component of the folding decomposition of f -/
-def folding_component {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (f : F → F) (i : Fin m) (z : F) : F :=
+noncomputable def folding_component {F : Type*} [Field F] [DecidableEq F]
+    (D : Finset F) (m : ℕ) (f : F → F) (i : Fin m) (z : F) : F :=
   (Lagrange.interpolate (Block D m z) id f).coeff i
 
 /-
 The size of a block is at most $m$, because the elements are roots of $X^m - z$.
 -/
-lemma card_block_le_m {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (z : F) (hm : m > 0) :
-    (Block D m z).card ≤ m := by
-      have h_roots : (Block D m z).card ≤ (Polynomial.roots (Polynomial.X ^ m - Polynomial.C z)).toFinset.card := by
-        refine Finset.card_le_card ?_;
-        intro x hx;
-        simp_all +decide [ Block ];
-        exact ne_of_apply_ne Polynomial.natDegree ( by rw [ Polynomial.natDegree_X_pow_sub_C ] ; aesop );
-      exact h_roots.trans ( le_trans ( Multiset.toFinset_card_le _ ) ( le_trans ( Polynomial.card_roots' _ ) ( by erw [ Polynomial.natDegree_X_pow_sub_C ] ) ) )
+lemma card_block_le_m {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (z : F)
+    (hm : m > 0) : (Block D m z).card ≤ m := by
+  have h_roots : (Block D m z).card ≤
+      (Polynomial.roots (Polynomial.X ^ m - Polynomial.C z)).toFinset.card := by
+    refine Finset.card_le_card ?_
+    intro x hx
+    simp_all only [gt_iff_lt, Block, Finset.mem_filter, Multiset.mem_toFinset,
+      mem_roots', ne_eq, IsRoot.def, eval_sub, eval_pow, eval_X, eval_C, sub_self, and_true]
+    exact Polynomial.X_pow_sub_C_ne_zero hm z
+  exact h_roots.trans <| (Multiset.toFinset_card_le _).trans <|
+    Polynomial.card_roots_X_pow_sub_C hm z
 
 /-
 The components of the folding decomposition as functions on the next domain.
 -/
 /-- The components of the folding decomposition as functions on the next domain -/
-def folding_components {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (f : F → F) : Fin m → (pow_domain D m → F) :=
+noncomputable def folding_components {F : Type*} [Field F] [DecidableEq F]
+    (D : Finset F) (m : ℕ) (f : F → F) : Fin m → (pow_domain D m → F) :=
   fun i z => folding_component D m f i (z : F)
 
 /-
 The degree of the interpolating polynomial on a block is less than $m$.
 -/
-lemma degree_interpolate_lt_m {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (hm : m > 0) (f : F → F) (z : F) :
-    (Lagrange.interpolate (Block D m z) id f).degree < m := by
-      refine' lt_of_le_of_lt ( Polynomial.degree_sum_le _ _ ) _;
-      rw [ Finset.sup_lt_iff ];
-      · intro b hb;
-        by_cases h : f b = 0 <;> simp_all +decide [ Lagrange.degree_basis ];
-        · exact WithBot.bot_lt_coe m;
-        · exact lt_of_lt_of_le ( Nat.sub_lt ( Finset.card_pos.mpr ⟨ b, hb ⟩ ) zero_lt_one ) ( card_block_le_m D m z hm );
-      · exact WithBot.bot_lt_coe m
+lemma degree_interpolate_lt_m {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ)
+    (hm : m > 0) (f : F → F) (z : F) :
+    (Lagrange.interpolate (Block D m z) id f).degree < m :=
+  (Lagrange.degree_interpolate_lt f (Set.injOn_id _)).trans_le
+    (Nat.cast_le.mpr (card_block_le_m D m z hm))
 
 /-
-We define functions $f_1,\dots,f_m\colon \evaldomain^\numberoffunctions \rightarrow \FF$ so that $\foldfunction(f, \numberoffunctions, r) = \sum_{i=1}^\numberoffunctions r^{i-1} f_i$.
+We define functions $f_1,\dots,f_m\colon \evaldomain^\numberoffunctions \rightarrow \FF$ so that
+$\foldfunction(f, \numberoffunctions, r) = \sum_{i=1}^\numberoffunctions r^{i-1} f_i$.
 -/
-lemma fold_eq_sum_components {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (hm : m > 0) (f : F → F) (alpha : F) (z : F) :
+lemma fold_eq_sum_components {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ)
+    (hm : m > 0) (f : F → F) (alpha : F) (z : F) :
     Fold D m f alpha z = ∑ i : Fin m, (alpha ^ (i : ℕ)) * folding_component D m f i z := by
-      rw [Fold]
-      generalize_proofs at *;
-      rw [ Polynomial.eval_eq_sum_range' ];
-      rw [ Finset.sum_range, Finset.sum_congr rfl ] ; intros ; ring!;
-      have h_deg : Polynomial.degree (Lagrange.interpolate (Block D m z) id f) < m := by
-        exact degree_interpolate_lt_m D m hm f z;
-      contrapose! h_deg;
-      rw [ Polynomial.degree_eq_natDegree ] <;> aesop
+  rw [Fold, Polynomial.eval_eq_sum_range']
+  · rw [Finset.sum_range, Finset.sum_congr rfl]
+    intro _ _; ring!
+  · by_cases hp : Lagrange.interpolate (Block D m z) id f = 0
+    · simp [hp, hm]
+    · exact (Polynomial.natDegree_lt_iff_degree_lt hp).mpr (degree_interpolate_lt_m D m hm f z)
 
 /-
 Helper lemma: sum over Fin m equals sum over range m with terms reordered.
 -/
 lemma sum_fin_eq_sum_range_poly {R : Type*} [CommSemiring R] (m : ℕ) (c : ℕ → R) (x : R) :
     ∑ i : Fin m, x ^ (i : ℕ) * c i = ∑ i ∈ Finset.range m, c i * x ^ i := by
-      simp +decide only [mul_comm, Finset.sum_range]
+  simp only [mul_comm, Finset.sum_range]
 
 /-
 The bad event for Lemma 5.1 (Folding soundness): there exists a large set S such
@@ -1024,107 +977,116 @@ def FoldingBadEvent {F : Type*} [Field F] [DecidableEq F]
     (∀ u ∈ C0, ¬ ∀ x ∈ S, (if h : x ∈ D then u ⟨x, h⟩ else 0) = f x)
 
 /-
-We define a function to reconstruct a polynomial from its components $P(X) = \sum P_i(X^m) X^i$ and prove that if $\deg(P_i) < d/m$, then $\deg(P) < d$.
+We define a function to reconstruct a polynomial from its components
+$P(X) = \sum P_i(X^m) X^i$ and prove that if $\deg(P_i) < d/m$, then $\deg(P) < d$.
 -/
 
 /-- Construct a polynomial P from components P_i such that P(X) = sum P_i(X^m) * X^i -/
-def poly_from_components {F : Type*} [Semiring F] (m : ℕ) (P_i : Fin m → Polynomial F) : Polynomial F :=
+noncomputable def poly_from_components {F : Type*} [Semiring F]
+    (m : ℕ) (P_i : Fin m → Polynomial F) : Polynomial F :=
   ∑ i : Fin m, (P_i i).comp (Polynomial.X ^ m) * Polynomial.X ^ (i : ℕ)
 
 /-- Degree bound for reconstructed polynomial -/
-lemma degree_reconstruct_poly_lt {F : Type*} [Field F] [DecidableEq F] (m : ℕ) (d : ℕ) (p : Fin m → Polynomial F)
-    (h : ∀ i, (p i).degree < d / m) :
+lemma degree_reconstruct_poly_lt {F : Type*} [Field F] [DecidableEq F] (m : ℕ) (d : ℕ)
+    (p : Fin m → Polynomial F) (h : ∀ i, (p i).degree < d / m) :
     (poly_from_components m p).degree < d := by
-      refine' lt_of_le_of_lt ( Polynomial.degree_sum_le _ _ ) ( Finset.sup_lt_iff _ |>.2 _ );
-      · exact WithBot.bot_lt_coe d;
-      · intro i _;
-        by_cases hi : p i = 0 <;> simp_all +decide;
-        · exact WithBot.bot_lt_coe _;
-        · refine' lt_of_le_of_lt ( add_le_add_right ( Polynomial.degree_le_natDegree ) _ ) _;
-          rw [ Polynomial.natDegree_comp, Polynomial.natDegree_X_pow ];
-          exact_mod_cast ( by nlinarith [ Nat.div_mul_le_self d m, show ( Polynomial.natDegree ( p i ) : ℕ ) < d / m from by simpa [ Polynomial.degree_eq_natDegree hi ] using h i, Fin.is_lt i ] : ( Polynomial.natDegree ( p i ) : ℕ ) * m + i < d )
+  refine (degree_sum_le _ _).trans_lt (Finset.sup_lt_iff ?_ |>.2 ?_)
+  · exact WithBot.bot_lt_coe d
+  · intro i _
+    by_cases hi : p i = 0
+    · simp only [hi, zero_comp, zero_mul, degree_zero]
+      exact WithBot.bot_lt_coe _
+    · simp_all only [Finset.mem_univ, degree_mul, degree_pow, degree_X, nsmul_eq_mul, mul_one]
+      refine (add_le_add_right degree_le_natDegree _).trans_lt ?_
+      rw [natDegree_comp, natDegree_X_pow]
+      have hnd := by simpa [degree_eq_natDegree hi] using h i
+      exact_mod_cast (by nlinarith [Nat.div_mul_le_self d m, hnd, Fin.is_lt i] :
+        (natDegree (p i) : ℕ) * m + i < d)
 
 /-- The degree of poly_from_components is less than d if the components have degree less than d/m -/
-lemma degree_poly_from_components_lt {F : Type*} [Field F] [DecidableEq F] (m : ℕ) (d : ℕ) (hm : m > 0) (hd : d ≥ m)
+lemma degree_poly_from_components_lt {F : Type*} [Field F] [DecidableEq F]
+    (m : ℕ) (d : ℕ) (hm : m > 0)
     (P_i : Fin m → Polynomial F)
     (h_deg : ∀ i, (P_i i).degree < d / m) :
     (poly_from_components m P_i).degree < d := by
   rw [poly_from_components]
   refine lt_of_le_of_lt (Polynomial.degree_sum_le _ _) ?_
   rw [Finset.sup_lt_iff]
-  · intro i hi
+  · intro i _
     have h_deg_i := h_deg i
-    by_cases hP_i : P_i i = 0 <;> simp_all +decide [ Polynomial.degree_eq_natDegree ];
-    · exact WithBot.bot_lt_coe _;
-    · rw [ Polynomial.degree_eq_natDegree ];
-      · rw [ Polynomial.natDegree_comp, Polynomial.natDegree_X_pow ] ; norm_cast ; nlinarith [ Nat.div_mul_le_self d m, Fin.is_lt i ];
-      · rw [ Ne.eq_def, Polynomial.comp_eq_zero_iff ] ; aesop
+    by_cases hP_i : P_i i = 0
+    · simp_all only [gt_iff_lt, Finset.mem_univ, degree_zero, zero_comp, zero_mul]
+      exact WithBot.bot_lt_coe _
+    · simp_all only [gt_iff_lt, Finset.mem_univ, ne_eq, not_false_eq_true,
+        degree_eq_natDegree, Nat.cast_lt, degree_mul, pow_eq_zero_iff', X_ne_zero, false_and,
+        natDegree_pow, natDegree_X, mul_one]
+      rw [Polynomial.degree_eq_natDegree]
+      · rw [Polynomial.natDegree_comp, Polynomial.natDegree_X_pow]
+        norm_cast
+        nlinarith [Nat.div_mul_le_self d m, Fin.is_lt i]
+      · rw [← Polynomial.expand_eq_comp_X_pow, Polynomial.expand_ne_zero hm]
+        exact hP_i
   · exact WithBot.bot_lt_coe d
 
 /-- Evaluation of poly_from_components at y is sum P_i(y^m) * y^i -/
-lemma eval_poly_from_components {F : Type*} [CommSemiring F] (m : ℕ) (P_i : Fin m → Polynomial F) (y : F) :
+lemma eval_poly_from_components {F : Type*} [CommSemiring F] (m : ℕ)
+    (P_i : Fin m → Polynomial F) (y : F) :
     (poly_from_components m P_i).eval y = ∑ i : Fin m, (P_i i).eval (y ^ m) * y ^ (i : ℕ) := by
-      simp +decide [ poly_from_components, Polynomial.eval_finset_sum ]
+  simp [poly_from_components, Polynomial.eval_finset_sum]
 
 /-
 We define a function to reconstruct a function from its components $f(x) = \sum f_i(x^m) x^i$.
 -/
 /-- Reconstruct a function from its components -/
-def reconstruct_func {F : Type*} [Field F] [DecidableEq F] (m : ℕ) (u : Fin m → F → F) (x : F) : F :=
+def reconstruct_func {F : Type*} [Field F] [DecidableEq F]
+    (m : ℕ) (u : Fin m → F → F) (x : F) : F :=
   ∑ i : Fin m, u i (x ^ m) * x ^ (i : ℕ)
 
 /-
 Reconstruction preserves code membership.
 -/
 lemma reconstruct_func_in_code {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (d : ℕ)
-    (u : Fin m → F → F) (hu : ∀ i, (pow_domain D m : Set F).restrict (u i) ∈ reedSolomon (pow_domain D m) (d / m)) :
+    (u : Fin m → F → F)
+    (hu : ∀ i, (pow_domain D m : Set F).restrict (u i) ∈ reedSolomon (pow_domain D m) (d / m)) :
     (D : Set F).restrict (reconstruct_func m u) ∈ reedSolomon D d := by
-      choose y hy hy' using hu;
-      refine' ⟨ ∑ i, Polynomial.comp ( y i ) ( Polynomial.X ^ m ) * Polynomial.X ^ ( i : ℕ ), _, _ ⟩;
-      · have := @degree_reconstruct_poly_lt;
-        specialize @this F _ _ m d y ; simp_all +decide [ Polynomial.mem_degreeLT ];
-        convert this using 1;
-      · ext x;
-        simp_all +decide [ pow_domain, evalOn ];
-        exact Finset.sum_congr rfl fun i _ => by have := congr_fun ( hy' i ) ⟨ ( x : F ) ^ m, Finset.mem_image_of_mem _ x.2 ⟩ ; aesop;
+  choose y hy hy' using hu
+  refine ⟨∑ i, Polynomial.comp (y i) (Polynomial.X ^ m) * Polynomial.X ^ (i : ℕ), ?_, ?_⟩
+  · simp only [SetLike.mem_coe, mem_degreeLT]
+    exact degree_reconstruct_poly_lt m d y fun i ↦ mem_degreeLT.mp (hy i)
+  · ext x
+    simp_all only [SetLike.mem_coe, pow_domain, evalOn, LinearMap.coe_mk, AddHom.coe_mk,
+      map_sum, eval_mul, eval_comp, eval_pow, eval_X, Finset.sum_apply, Set.restrict_apply]
+    exact Finset.sum_congr rfl fun i _ ↦
+      congrArg (· * (x : F) ^ (i : ℕ)) <|
+        congr_fun (hy' i) ⟨(x : F) ^ m, Finset.mem_image_of_mem _ x.2⟩
 
 /-
 $f(y) = \sum_{i=0}^{m-1} f_i(y^m) y^i$.
 -/
-lemma reconstruction_from_components {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (hm : m > 0) (f : F → F) (y : F) (hy : y ∈ D) :
+lemma reconstruction_from_components {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ)
+    (hm : m > 0) (f : F → F) (y : F) (hy : y ∈ D) :
     f y = ∑ i : Fin m, folding_component D m f i (y ^ m) * y ^ (i : ℕ) := by
-      convert fold_eq_sum_components D m hm f y ( y ^ m ) using 1
-      generalize_proofs at *;
-      · unfold Fold;
-        have h_eval : Polynomial.eval y (Lagrange.interpolate (Block D m (y ^ m)) id f) = f y := by
-          simp +decide [ Lagrange.interpolate_apply ];
-          rw [ Polynomial.eval_finset_sum, Finset.sum_eq_single y ] <;> simp_all +decide [ Lagrange.basis ];
-          · simp +decide [ Polynomial.eval_prod, Lagrange.basisDivisor ];
-            rw [ Finset.prod_eq_one fun x hx => inv_mul_cancel₀ <| sub_ne_zero_of_ne <| by aesop ] ; simp +decide;
-          · intro b hb hby; rw [ Polynomial.eval_prod ] ;
-            exact Or.inr ( Finset.prod_eq_zero ( Finset.mem_erase_of_ne_of_mem ( Ne.symm hby ) ( show y ∈ Block D m ( y ^ m ) from Finset.mem_filter.mpr ⟨ hy, by aesop ⟩ ) ) ( by simp +decide [ Lagrange.basisDivisor ] ) );
-          · exact fun h => False.elim <| h <| Finset.mem_filter.mpr ⟨ hy, by ring ⟩;
-        rw [ ← h_eval, Polynomial.eval_eq_sum_range ];
-      · ac_rfl
+  convert fold_eq_sum_components D m hm f y (y ^ m) using 1
+  · unfold Fold
+    exact (Lagrange.eval_interpolate_at_node f (Set.injOn_id _)
+      (Finset.mem_filter.mpr ⟨hy, by grind⟩)).symm
+  · grind
 
 /-
 If the components agree on $S^m$, then the reconstructed function agrees on $S$.
 -/
-lemma reconstruction_local_agreement {F : Type*} [Field F] [DecidableEq F] (D : Finset F) (m : ℕ) (hm : m > 0)
-    (f : F → F) (S : Finset F) (hS : S ⊆ D) (u : Fin m → F → F)
+lemma reconstruction_local_agreement {F : Type*} [Field F] [DecidableEq F]
+    (D : Finset F) (m : ℕ) (hm : m > 0) (f : F → F) (S : Finset F) (hS : S ⊆ D)
+    (u : Fin m → F → F)
     (hu : ∀ i, ∀ z ∈ pow_domain S m, folding_component D m f i z = u i z) :
     ∀ y ∈ S, f y = reconstruct_func m u y := by
   intro y hy
-  rw [reconstruction_from_components D m hm f y (hS hy)]
-  unfold reconstruct_func
-  apply Finset.sum_congr rfl
-  intro i _
-  rw [hu i (y ^ m)]
-  apply Finset.mem_image_of_mem
-  exact hy
+  rw [reconstruction_from_components D m hm f y (hS hy), reconstruct_func]
+  exact Finset.sum_congr rfl fun i _ => hu i (y ^ m) (Finset.mem_image_of_mem _ hy) ▸ rfl
 
 /-
-If polynomials P_i agree with the folding components of f on S^m, then the combined polynomial agrees with f on S.
+If polynomials P_i agree with the folding components of f on S^m, then the combined polynomial
+agrees with f on S.
 -/
 lemma poly_from_components_eval_eq_f {F : Type*} [Field F] [DecidableEq F]
     (D : Finset F) (m : ℕ) (hm : m > 0)
@@ -1133,43 +1095,33 @@ lemma poly_from_components_eval_eq_f {F : Type*} [Field F] [DecidableEq F]
     (h_agree : ∀ i, ∀ z ∈ pow_domain S m, (P_i i).eval z = folding_component D m f i z) :
     ∀ x ∈ S, (poly_from_components m P_i).eval x = f x := by
   intro x hx
-  rw [eval_poly_from_components]
-  rw [reconstruction_from_components D m hm f x (hS hx)]
-  apply Finset.sum_congr rfl
-  intro i _
-  congr 1
-  rw [h_agree]
-  apply Finset.mem_image_of_mem _ hx
+  rw [eval_poly_from_components, reconstruction_from_components D m hm f x (hS hx)]
+  exact Finset.sum_congr rfl fun i _ =>
+    congrArg (· * x ^ (i : ℕ)) (h_agree i _ (Finset.mem_image_of_mem _ hx))
 
 /-
-If the folding components of f agree with codewords in C1 on S^m, then f agrees with a codeword in C0 on S.
+If the folding components of f agree with codewords in C1 on S^m, then f agrees with a
+codeword in C0 on S.
 -/
 lemma folding_components_in_code_implies_f_in_code {F : Type*} [Field F] [DecidableEq F]
-    (D : Finset F) (m : ℕ) (d : ℕ) (hm : m > 0) (hd : d ≥ m)
+    (D : Finset F) (m : ℕ) (d : ℕ) (hm : m > 0)
     (f : F → F) (S : Finset F) (hS : S ⊆ D)
     (u' : Fin m → (pow_domain D m → F))
     (hu' : ∀ i, u' i ∈ reedSolomon (pow_domain D m) (d / m))
-    (h_agree : ∀ i, ∀ z ∈ pow_domain S m, folding_component D m f i z = if h : z ∈ pow_domain D m then u' i ⟨z, h⟩ else 0) :
+    (h_agree : ∀ i, ∀ z ∈ pow_domain S m, folding_component D m f i z =
+      if h : z ∈ pow_domain D m then u' i ⟨z, h⟩ else 0) :
     ∃ u ∈ reedSolomon D d, ∀ (x : F) (hx : x ∈ S), u ⟨x, hS hx⟩ = f x := by
-      contrapose! hu'
-      generalize_proofs at *;
-      simp_all +decide [ reedSolomon ];
-      contrapose! hu';
-      choose p hp using hu';
-      use poly_from_components m p;
-      constructor;
-      · refine' Polynomial.mem_degreeLT.mpr _;
-        convert degree_poly_from_components_lt m d hm hd p _;
-        exact fun i => Polynomial.mem_degreeLT.mp ( hp i |>.1 );
-      · intro x hx;
-        have := reconstruction_from_components D m hm f x ( hS hx );
-        simp_all +decide [ evalOn, poly_from_components ];
-        refine' Finset.sum_congr rfl fun i _ => _;
-        rw [ h_agree i ( x ^ m ) ];
-        · simp +decide [ ← hp i |>.2 ];
-          exact fun h => False.elim <| h <| Finset.mem_image_of_mem _ <| hS hx;
-        · exact Finset.mem_image_of_mem _ hx
-
-
-
-end
+  simp only [reedSolomon, Submodule.mem_map] at hu' ⊢
+  choose p hp_deg hp_eq using hu'
+  refine ⟨evalOn D (poly_from_components m p), ⟨poly_from_components m p, ?_, rfl⟩, ?_⟩
+  · exact Polynomial.mem_degreeLT.mpr <|
+      degree_poly_from_components_lt m d hm p fun i ↦ Polynomial.mem_degreeLT.mp (hp_deg i)
+  · intro x hx
+    have := reconstruction_from_components D m hm f x (hS hx)
+    simp_all only [evalOn, LinearMap.coe_mk, AddHom.coe_mk, poly_from_components,
+      map_sum, eval_mul, eval_comp, eval_pow, eval_X, Finset.sum_apply]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [h_agree i (x ^ m) (Finset.mem_image_of_mem _ hx)]
+    simp only [← hp_eq i, dite_eq_ite, ite_mul, zero_mul, left_eq_ite_iff,
+      mul_eq_zero, pow_eq_zero_iff', ne_eq]
+    exact fun h ↦ absurd (Finset.mem_image_of_mem _ <| hS hx) h
