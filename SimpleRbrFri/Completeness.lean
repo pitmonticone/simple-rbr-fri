@@ -54,24 +54,6 @@ even though they are not the focus of the original paper's contribution.
 
 import SimpleRbrFri.Soundness
 
-set_option linter.mathlibStandardSet false
-
-open scoped BigOperators
-open scoped Real
-open scoped Nat
-open scoped Classical
-open scoped Pointwise
-
-set_option maxHeartbeats 0
-set_option maxRecDepth 4000
-set_option synthInstance.maxHeartbeats 20000
-set_option synthInstance.maxSize 128
-
-set_option relaxedAutoImplicit false
-set_option autoImplicit false
-
-noncomputable section
-
 variable {F : Type*} [Field F] [DecidableEq F]
 
 /-!
@@ -94,7 +76,7 @@ operation honestly to the previous function.
 
 **Reference:** Construction 4.4 (page 9), honest prover algorithm.
 -/
-def FRI_honest_fold (P : FRIParameters F) (i : Fin P.num_foldings)
+noncomputable def FRI_honest_fold (P : FRIParameters F) (i : Fin P.num_foldings)
     (f_prev : FRI_domain P i → F) (alpha : F) : FRI_domain P (i + 1) → F :=
   fun z => Fold (FRI_domain P i) (P.m i) (extend_by_zero (FRI_domain P i) f_prev) alpha z.val
 
@@ -106,7 +88,7 @@ f₁, ..., f_k by repeatedly applying honest folding.
 
 **Reference:** Construction 4.4 (page 9), honest prover algorithm.
 -/
-def FRI_honest_messages (P : FRIParameters F) (f_0 : P.D_0 → F)
+noncomputable def FRI_honest_messages (P : FRIParameters F) (f_0 : P.D_0 → F)
     (alpha : Fin P.num_foldings → F) :
     (i : Fin (P.num_foldings + 1)) → FRI_domain P i → F
   | 0 => fun x => f_0 ⟨x.val, (FRI_domain_zero_eq_D0 P) ▸ x.property⟩
@@ -115,7 +97,9 @@ def FRI_honest_messages (P : FRIParameters F) (f_0 : P.D_0 → F)
       have : i < P.num_foldings + 1 := Nat.lt_trans h (Nat.lt_succ_self _)
       FRI_honest_fold P ⟨i, h⟩ (FRI_honest_messages P f_0 alpha ⟨i, this⟩) (alpha ⟨i, h⟩)
     else
-      fun _ => 0  -- dummy value for impossible case (i + 1 ≤ num_foldings but i ≥ num_foldings)
+      fun _ => 0
+
+-- dummy value for impossible case (i + 1 ≤ num_foldings but i ≥ num_foldings)
 
 /--
 Complete honest prover transcript.
@@ -127,7 +111,7 @@ The full interaction between honest prover and verifier, including:
 
 **Reference:** Construction 4.4 (page 9), complete honest execution.
 -/
-def FRI_honest_transcript (P : FRIParameters F) (f_0 : P.D_0 → F)
+noncomputable def FRI_honest_transcript (P : FRIParameters F) (f_0 : P.D_0 → F)
     (challenges : FRIVerifierChallenges P) : FRITranscript P :=
   { f := fun i => FRI_honest_messages P f_0 challenges.alpha i.succ,
     alpha := challenges.alpha,
@@ -149,9 +133,7 @@ lemma honest_fold_eq_fold (P : FRIParameters F) (i : Fin P.num_foldings)
     (f : FRI_domain P i → F) (alpha : F) (z : F)
     (hz : z ∈ FRI_domain P (i + 1)) :
     Fold (FRI_domain P i) (P.m i) (extend_by_zero (FRI_domain P i) f) alpha z =
-    FRI_honest_fold P i f alpha ⟨z, hz⟩ := by
-  unfold FRI_honest_fold
-  rfl
+    FRI_honest_fold P i f alpha ⟨z, hz⟩ := rfl
 
 /-!
 ### Polynomial Decomposition for Folding
@@ -177,7 +159,7 @@ folding preserves Reed-Solomon code membership.
 
 **Reference:** Remark 4.3 (page 8), polynomial decomposition.
 -/
-def poly_decompose (m : ℕ) (p : Polynomial F) (i : Fin m) : Polynomial F :=
+noncomputable def poly_decompose (m : ℕ) (p : Polynomial F) (i : Fin m) : Polynomial F :=
   ∑ j ∈ Finset.range ((p.natDegree + 1) / m + 1),
     Polynomial.C (p.coeff (j * m + i)) * Polynomial.X ^ j
 
@@ -187,12 +169,13 @@ The degree of each component pᵢ is at most (deg p) / m.
 -/
 lemma poly_decompose_degree_le (m : ℕ) (hm : m > 0) (p : Polynomial F) (i : Fin m) :
     (poly_decompose m p i).natDegree ≤ p.natDegree / m := by
-  unfold poly_decompose;
-  rw [ Polynomial.natDegree_le_iff_degree_le, Polynomial.degree_le_iff_coeff_zero ];
-  simp +zetaDelta only [gt_iff_lt, Nat.cast_lt, Polynomial.finset_sum_coeff, Polynomial.coeff_C_mul,
+  rw [Polynomial.natDegree_le_iff_degree_le, Polynomial.degree_le_iff_coeff_zero]
+  simp only [poly_decompose, Nat.cast_lt, Polynomial.finset_sum_coeff, Polynomial.coeff_C_mul,
     Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_range,
-    ite_eq_right_iff] at *;
-  intro k hk₁ hk₂; rw [ Polynomial.coeff_eq_zero_of_natDegree_lt ] ; nlinarith [ Nat.div_add_mod p.natDegree m, Nat.mod_lt p.natDegree hm, Nat.div_add_mod ( p.natDegree + 1 ) m, Nat.mod_lt ( p.natDegree + 1 ) hm, Fin.is_lt i ] ;
+    ite_eq_right_iff]
+  intro k hk₁ hk₂
+  rw [Polynomial.coeff_eq_zero_of_natDegree_lt]
+  nlinarith [Nat.div_add_mod p.natDegree m, Nat.mod_lt p.natDegree hm, Fin.is_lt i]
 
 omit [DecidableEq F] in
 /--
@@ -200,25 +183,39 @@ The reconstruction: p(X) = Σᵢ (poly_decompose m p i)(X^m) · X^i
 -/
 lemma poly_decompose_reconstruct (m : ℕ) (hm : m > 0) (p : Polynomial F) :
     p = ∑ i : Fin m, (poly_decompose m p i).comp (Polynomial.X ^ m) * Polynomial.X ^ (i : ℕ) := by
-  ext x;
-  rw [ Finset.sum_congr rfl fun i _ => by erw [ Polynomial.comp, Polynomial.eval₂_eq_sum_range ] ];
-  simp +decide only [← pow_mul, Finset.sum_mul _ _ _, Polynomial.finset_sum_coeff];
-  rw [ Finset.sum_eq_single ( ⟨ x % m, Nat.mod_lt _ hm ⟩ : Fin m ) ];
-  · simp +decide only [mul_assoc, ← pow_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-    mul_ite, mul_one, mul_zero];
-    rw [ Finset.sum_eq_single ( x / m ) ];
-    · rw [ if_pos ( by rw [ Nat.div_add_mod ] ) ];
-      unfold poly_decompose;
-      by_cases hx : x / m < ( p.natDegree + 1 ) / m + 1 <;> simp_all +decide [Polynomial.coeff_X_pow];
-      · rw [ Nat.div_add_mod' ];
-      · rw [ Polynomial.coeff_eq_zero_of_natDegree_lt ( by nlinarith [ Nat.div_mul_le_self x m, Nat.div_add_mod x m, Nat.mod_lt x hm, Nat.div_add_mod ( p.natDegree + 1 ) m, Nat.mod_lt ( p.natDegree + 1 ) hm ] ), if_neg hx.not_gt ];
-    · exact fun b hb hb' => if_neg fun h => hb' <| by nlinarith [ Nat.mod_add_div x m, Nat.mod_lt x hm ] ;
-    · intro hx;
-      rw [ Polynomial.coeff_eq_zero_of_natDegree_lt ] <;> aesop;
-  · intro b _ hb;
-    rw [ Finset.sum_eq_zero ] ; intros ; simp_all +decide [ ← pow_add, mul_assoc ];
-    intro hx; contrapose! hb; ext; simp_all +decide [ Nat.mod_eq_of_lt ] ;
-  · exact fun h => False.elim <| h <| Finset.mem_univ _
+  ext x
+  rw [Finset.sum_congr rfl fun i _ ↦ by erw [Polynomial.comp, Polynomial.eval₂_eq_sum_range]]
+  simp only [← pow_mul, Finset.sum_mul .., Polynomial.finset_sum_coeff]
+  rw [Finset.sum_eq_single ⟨x % m, Nat.mod_lt _ hm⟩]
+  · simp only [mul_assoc, ← pow_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+      mul_ite, mul_one, mul_zero]
+    rw [Finset.sum_eq_single (x / m)]
+    · rw [if_pos (by rw [Nat.div_add_mod])]
+      by_cases hx : x / m < (p.natDegree + 1) / m + 1
+      · simp_all only [poly_decompose, Polynomial.finset_sum_coeff, Polynomial.coeff_C_mul,
+            Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
+            Finset.mem_range, ↓reduceIte, Nat.div_add_mod']
+      · simp_all only [poly_decompose, not_lt, Polynomial.finset_sum_coeff, Polynomial.coeff_C_mul,
+            Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
+            Finset.mem_range]
+        have : p.natDegree < x := by
+          nlinarith [Nat.div_mul_le_self x m, Nat.div_add_mod x m, Nat.mod_lt x hm,
+            Nat.div_add_mod (p.natDegree + 1) m, Nat.mod_lt (p.natDegree + 1) hm]
+        rw [Polynomial.coeff_eq_zero_of_natDegree_lt this, if_neg hx.not_gt]
+    · exact fun b hb hb' ↦ if_neg fun h ↦ hb' <| by nlinarith [Nat.mod_add_div x m, Nat.mod_lt x hm]
+    · intro hx
+      rw [Polynomial.coeff_eq_zero_of_natDegree_lt] <;> grind
+  · intro b _ hb
+    rw [Finset.sum_eq_zero]
+    · intro _
+      simp_all only [Finset.mem_univ, ne_eq, Finset.mem_range, mul_assoc, ← pow_add,
+          Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero,
+          ite_eq_right_iff]
+      intro hx
+      contrapose! hb
+      ext
+      simp_all only [ne_eq, Nat.mul_add_mod_self_left, Fin.is_lt, Nat.mod_eq_of_lt]
+  · exact fun h ↦ (h <| Finset.mem_univ _).elim
 
 omit [DecidableEq F] in
 /--
@@ -227,8 +224,8 @@ Evaluation of the reconstructed polynomial at any point y.
 lemma poly_decompose_eval (m : ℕ) (hm : m > 0) (p : Polynomial F) (y : F) :
     p.eval y = ∑ i : Fin m, (poly_decompose m p i).eval (y ^ m) * y ^ (i : ℕ) := by
   conv_lhs => rw [poly_decompose_reconstruct m hm p]
-  simp [Polynomial.eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_comp,
-        Polynomial.eval_pow, Polynomial.eval_X]
+  simp only [Polynomial.eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_comp,
+    Polynomial.eval_pow, Polynomial.eval_X]
 
 /--
 The folded polynomial: given components pᵢ and challenge α, form q(Y) = Σᵢ pᵢ(Y) · αⁱ.
@@ -239,7 +236,7 @@ p_folded is a polynomial of degree < d/m.
 
 **Reference:** Remark 4.3 (page 8), showing folding preserves RS codes.
 -/
-def folded_poly (m : ℕ) (p : Polynomial F) (alpha : F) : Polynomial F :=
+noncomputable def folded_poly (m : ℕ) (p : Polynomial F) (alpha : F) : Polynomial F :=
   ∑ i : Fin m, Polynomial.C (alpha ^ (i : ℕ)) * poly_decompose m p i
 
 omit [DecidableEq F] in
@@ -247,10 +244,9 @@ omit [DecidableEq F] in
 The degree of the folded polynomial is at most (deg p) / m.
 -/
 lemma folded_poly_degree_le (m : ℕ) (hm : m > 0) (p : Polynomial F) (alpha : F) :
-    (folded_poly m p alpha).natDegree ≤ p.natDegree / m := by
-  refine' le_trans ( Polynomial.natDegree_sum_le _ _ ) _;
-  refine' Finset.sup_le fun i _ => _;
-  exact le_trans ( Polynomial.natDegree_C_mul_le _ _ ) ( poly_decompose_degree_le m hm p i )
+    (folded_poly m p alpha).natDegree ≤ p.natDegree / m :=
+  Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ ↦
+    (Polynomial.natDegree_C_mul_le ..).trans (poly_decompose_degree_le m hm p i)
 
 /--
 Helper lemma: For an m-foldable domain D, every block (fiber of the power map) has size exactly m.
@@ -258,19 +254,19 @@ Helper lemma: For an m-foldable domain D, every block (fiber of the power map) h
 lemma card_block_eq_m_of_foldable (D : Finset F) (m : ℕ) (hm : m > 0) (z : F)
     (hz : z ∈ pow_domain D m) (h_foldable : IsFoldable D m) :
     (Block D m z).card = m := by
-  have h_card_eq : (D.card : ℕ) = m * (pow_domain D m).card := by
-    exact foldable_pow_domain_card D m h_foldable
-  have h_card_le : ∑ z' ∈ pow_domain D m, (Block D m z').card = D.card := by
-    rw [ ← Finset.card_biUnion ]
-    · congr with x ; simp +decide only [pow_domain, Finset.mem_biUnion, Finset.mem_image, Block,
-      Finset.mem_filter, exists_eq_right_right', and_iff_right_iff_imp]
-      exact fun hx => ⟨ x, hx, rfl ⟩
-    · intro x hx y hy hxy; simp_all +decide [ Finset.disjoint_left, Block ]
-  have h_card_le : ∀ z' ∈ pow_domain D m, (Block D m z').card ≤ m := by
-    exact fun z' a => card_block_le_m D m z' hm
+  have h_card_eq := foldable_pow_domain_card D m h_foldable
+  have h_sum_eq : ∑ z' ∈ pow_domain D m, (Block D m z').card = D.card := by
+    rw [← Finset.card_biUnion]
+    · congr with x; simp only [pow_domain, Block, Finset.mem_biUnion, Finset.mem_image,
+        Finset.mem_filter, and_iff_right_iff_imp, exists_eq_right_right']
+      exact fun hx ↦ ⟨x, hx, rfl⟩
+    · intro x hx y hy hxy; grind [Finset.disjoint_left, Block]
+  have h_card_le : ∀ z' ∈ pow_domain D m, (Block D m z').card ≤ m :=
+    fun z' _ ↦ card_block_le_m D m z' hm
   contrapose! h_card_eq
-  rw [ ← ‹∑ z' ∈ pow_domain D m, ( Block D m z' ).card = D.card› ]
-  exact ne_of_lt ( lt_of_lt_of_le ( Finset.sum_lt_sum ( fun x hx => h_card_le x hx ) ⟨ z, hz, lt_of_le_of_ne ( h_card_le z hz ) h_card_eq ⟩ ) ( by simp +decide [ mul_comm ] ) )
+  exact h_sum_eq ▸
+    (Finset.sum_lt_sum h_card_le
+      ⟨z, hz, (h_card_le z hz).lt_of_ne h_card_eq⟩).trans_le (by simp [mul_comm]) |>.ne
 
 /--
 Key lemma: For a polynomial p and any z, the Fold operation on the evaluation
@@ -284,21 +280,20 @@ This is the core algebraic fact connecting polynomial folding to the Fold operat
 lemma fold_eq_folded_poly_eval (D : Finset F) (m : ℕ) (hm : m > 0)
     (p : Polynomial F) (alpha : F) (z : F) (hz : z ∈ pow_domain D m)
     (h_foldable : IsFoldable D m) :
-    Fold D m (fun x => p.eval x) alpha z = (folded_poly m p alpha).eval z := by
-  unfold Fold
-  have h_interpolate : Lagrange.interpolate (Block D m z) id (fun x => Polynomial.eval x p) = ∑ i : Fin m, Polynomial.C ((poly_decompose m p i).eval z) * Polynomial.X ^ (i : ℕ) := by
+    Fold D m (fun x ↦ p.eval x) alpha z = (folded_poly m p alpha).eval z := by
+  have h_interpolate : Lagrange.interpolate (Block D m z) id (fun x ↦ Polynomial.eval x p) =
+      ∑ i : Fin m, Polynomial.C ((poly_decompose m p i).eval z) * Polynomial.X ^ (i : ℕ) := by
     apply Lagrange.interpolate_eq_of_degree_lt
-    · refine' lt_of_le_of_lt ( Polynomial.degree_sum_le _ _ ) _
-      refine' lt_of_le_of_lt ( Finset.sup_le _ ) _
-      exact ↑ ( m - 1 )
-      · exact fun i _ => le_trans ( Polynomial.degree_C_mul_X_pow_le _ _ ) ( WithBot.coe_le_coe.mpr ( Nat.le_pred_of_lt i.2 ) )
-      · have := card_block_eq_m_of_foldable D m hm z hz h_foldable; aesop
+    · refine (Polynomial.degree_sum_le _ _).trans_lt ?_
+      refine (Finset.sup_le (a := ↑(m - 1)) ?_).trans_lt ?_
+      · exact fun i _ ↦ (Polynomial.degree_C_mul_X_pow_le _ _).trans
+          (WithBot.coe_le_coe.mpr (Nat.le_pred_of_lt i.2))
+      · simp only [card_block_eq_m_of_foldable D m hm z hz h_foldable, hm, Nat.cast_lt,
+          tsub_lt_self_iff, zero_lt_one, and_self]
     · intro x hx
-      have := poly_decompose_eval m hm p x
-      simp_all +decide [ Polynomial.eval_finset_sum ]
-      unfold Block at hx; aesop
-  unfold folded_poly; simp +decide only [h_interpolate, Polynomial.eval_finset_sum,
-    Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, map_pow] ; ring_nf
+      simp [Polynomial.eval_finset_sum, (Finset.mem_filter.mp hx).2, poly_decompose_eval m hm p x]
+  simp only [Fold, folded_poly, h_interpolate, Polynomial.eval_finset_sum, Polynomial.eval_mul,
+    Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, map_pow, mul_comm]
 
 /--
 If f is a Reed-Solomon codeword, then its honest fold is also a codeword.
@@ -312,109 +307,62 @@ lemma honest_fold_preserves_code (P : FRIParameters F) (i : Fin P.num_foldings)
     (f : FRI_domain P i → F) (h_f_in_code : f ∈ FRI_code P i)
     (alpha : F) :
     FRI_honest_fold P i f alpha ∈ FRI_code P (i + 1) := by
-  -- Unfold the definitions
-  unfold FRI_code reedSolomon at h_f_in_code ⊢
+  -- Unfold definitions and extract polynomial
   unfold FRI_honest_fold
-
-  -- Extract the polynomial p from the codeword
-  simp only [Submodule.mem_map] at h_f_in_code ⊢
+  simp only [FRI_code, reedSolomon, Submodule.mem_map] at h_f_in_code ⊢
   obtain ⟨p, hp_deg, hp_eval⟩ := h_f_in_code
 
   -- The folded polynomial will witness membership in the next code
-  use folded_poly (P.m i) p alpha
-
-  constructor
+  refine ⟨folded_poly (P.m i) p alpha, ?_, ?_⟩
   · -- Show degree bound: deg(folded_poly) < d_{i+1} = d_i / m_i
-    rw [Polynomial.mem_degreeLT]
-    have h_folded_deg := folded_poly_degree_le (P.m i) (P.h_m_pos i) p alpha
-    have h_deg_eq : FRI_degree P (↑i + 1) = FRI_degree P i / P.m i := FRI_degree_succ_eq P i i.isLt
-    rw [h_deg_eq]
-    have hp_deg' : p.degree < FRI_degree P i := Polynomial.mem_degreeLT.mp hp_deg
-    -- Use the fact that natDegree ≤ d/m implies degree < d/m + 1, and we need degree < d/m
-    -- Actually: natDegree ≤ k implies degree ≤ k, so we need natDegree < d/m
-    -- We have: natDegree(folded) ≤ natDegree(p) / m
-    -- And: p.degree < d implies p.natDegree ≤ d - 1 (for nonzero p) or p = 0
+    rw [Polynomial.mem_degreeLT, FRI_degree_succ_eq P i i.isLt]
+    have hp_deg' := Polynomial.mem_degreeLT.mp hp_deg
     by_cases hp_zero' : p = 0
     · -- When p = 0, folded_poly is also 0
       have h_folded_zero : folded_poly (P.m i) p alpha = 0 := by
         simp only [hp_zero', folded_poly, poly_decompose, Polynomial.coeff_zero,
                    Polynomial.natDegree_zero, Nat.zero_add, mul_zero, Polynomial.C_0, zero_mul,
                    Finset.sum_const_zero]
-      simp only [h_folded_zero, Polynomial.degree_zero]
-      exact WithBot.bot_lt_coe _
+      simpa only [h_folded_zero, Polynomial.degree_zero] using WithBot.bot_lt_coe _
     · -- For non-zero p
       have hp_natdeg : p.natDegree < FRI_degree P i := by
         rwa [Polynomial.degree_eq_natDegree hp_zero', Nat.cast_lt] at hp_deg'
-      have hp_natdeg_le : p.natDegree ≤ FRI_degree P i - 1 := Nat.lt_succ_iff.mp (by omega : p.natDegree < FRI_degree P i - 1 + 1)
-      -- Now show degree of folded_poly < d/m
       calc (folded_poly (P.m i) p alpha).degree
           ≤ (folded_poly (P.m i) p alpha).natDegree := Polynomial.degree_le_natDegree
-        _ ≤ p.natDegree / P.m i := by exact_mod_cast h_folded_deg
-        _ ≤ (FRI_degree P i - 1) / P.m i := by exact_mod_cast Nat.div_le_div_right hp_natdeg_le
+        _ ≤ p.natDegree / P.m i := by
+          exact_mod_cast folded_poly_degree_le (P.m i) (P.h_m_pos i) p alpha
+        _ ≤ (FRI_degree P i - 1) / P.m i := by
+          exact_mod_cast Nat.div_le_div_right (Nat.le_sub_one_iff_lt
+            (Nat.zero_lt_of_lt hp_natdeg) |>.mpr hp_natdeg)
         _ < FRI_degree P i / P.m i := by
-            have h_m_pos := P.h_m_pos i
-            have h_d_pos : 0 < FRI_degree P i := Nat.lt_of_le_of_lt (Nat.zero_le _) hp_natdeg
-            -- We need to show (d-1)/m < d/m. This requires m ∣ d.
-            -- In FRI, the parameters are chosen so that m divides d at each round.
-            -- This is a standard FRI parameter constraint that should be part of the protocol spec.
-            have h_m_dvd_d : P.m i ∣ FRI_degree P i := m_dvd_FRI_degree P i
-            exact_mod_cast Nat.div_lt_div_of_lt_of_dvd h_m_dvd_d (Nat.sub_one_lt h_d_pos.ne')
+          -- (d-1)/m < d/m follows from m ∣ d
+          exact_mod_cast Nat.div_lt_div_of_lt_of_dvd (m_dvd_FRI_degree P i)
+            (Nat.sub_one_lt ((Nat.zero_le _).trans_lt hp_natdeg).ne')
 
   · -- Show evaluation equality
     ext ⟨z, hz⟩
     simp only [evalOn]
 
-    -- The domain is foldable
-    have h_foldable : IsFoldable (FRI_domain P i) (P.m i) := FRI_domain_foldable P i
+    -- Key fact: Fold of p.eval equals the folded polynomial's evaluation
+    have h_fold_eq : Fold (FRI_domain P i) (P.m i) (fun x ↦ p.eval x) alpha z =
+        (folded_poly (P.m i) p alpha).eval z :=
+      fold_eq_folded_poly_eval (FRI_domain P i) (P.m i) (P.h_m_pos i) p alpha z
+        ((FRI_domain_succ_eq P i i.isLt).symm ▸ hz) (FRI_domain_foldable P i)
 
-    -- z is in the power domain
-    have hz_pow : z ∈ pow_domain (FRI_domain P i) (P.m i) := by
-      rw [← FRI_domain_succ_eq P i i.isLt]
-      exact hz
-
-    -- Need to show: Fold(...)(z) = (folded_poly ...).eval z
-    -- First show extend_by_zero f agrees with p.eval on the domain
-    have h_fold_eq : Fold (FRI_domain P i) (P.m i) (fun x => p.eval x) alpha z =
-                     (folded_poly (P.m i) p alpha).eval z :=
-      fold_eq_folded_poly_eval (FRI_domain P i) (P.m i) (P.h_m_pos i) p alpha z hz_pow h_foldable
-
-    -- Now relate extend_by_zero f to p.eval using hp_eval
+    -- extend_by_zero f agrees with p.eval on the domain
     have h_f_eq_p : ∀ x ∈ FRI_domain P i, extend_by_zero (FRI_domain P i) f x = p.eval x := by
       intro x hx
       simp only [extend_by_zero, hx, dite_true]
-      have := congr_fun hp_eval ⟨x, hx⟩
-      simp only [evalOn] at this
-      exact this.symm
+      simpa only [evalOn] using (congr_fun hp_eval ⟨x, hx⟩).symm
 
-    -- The Fold only depends on values in Block(z) ⊆ D_i
-    -- Since extend_by_zero f = p.eval on D_i, Fold gives same result
-    have h_block_sub : Block (FRI_domain P i) (P.m i) z ⊆ FRI_domain P i := by
-      intro x hx
-      simp only [Block, Finset.mem_filter] at hx
-      exact hx.1
-
-    -- Fold uses Lagrange interpolation on Block, which only depends on values in Block
-    -- We need to show: (folded_poly).eval z = Fold(extend_by_zero f)(z)
-    -- We have: Fold(p.eval)(z) = (folded_poly).eval z (from h_fold_eq)
-    -- So we need: Fold(extend_by_zero f)(z) = Fold(p.eval)(z)
-
-    -- The LHS simplifies to (folded_poly ...).eval z
-    -- The goal has form: (evalOn ...) (folded_poly ...) ⟨z, hz⟩ = Fold ... z
-    -- We need to show this equals Fold(extend_by_zero f)(z)
-
-    -- First simplify the LHS to (folded_poly).eval z
-    show (folded_poly (P.m i) p alpha).eval z =
-         Fold (FRI_domain P i) (P.m i) (extend_by_zero (FRI_domain P i) f) alpha z
-
-    -- Use h_fold_eq in symmetric form
-    rw [← h_fold_eq]
-
-    -- Now we need: Fold(p.eval)(z) = Fold(extend_by_zero f)(z)
-    unfold Fold
+    -- Fold only depends on values in Block(z) ⊆ D_i, so Fold(extend_by_zero f) = Fold(p.eval)
+    change (folded_poly (P.m i) p alpha).eval z =
+      Fold (FRI_domain P i) (P.m i) (extend_by_zero (FRI_domain P i) f) alpha z
+    rw [← h_fold_eq, Fold]
     congr 1
     apply Lagrange.interpolate_eq_of_values_eq_on
     intro x hx
-    exact (h_f_eq_p x (h_block_sub hx)).symm
+    exact (h_f_eq_p x (Finset.mem_filter.mp hx).1).symm
 
 /--
 Lemma: Honest fold satisfies the local fold check.
@@ -430,9 +378,7 @@ lemma honest_fold_satisfies_fold_check (P : FRIParameters F) (i : Fin P.num_fold
     (hz : z ∈ FRI_domain P (i + 1)) :
     Fold (FRI_domain P i) (P.m i) (extend_by_zero (FRI_domain P i) f) alpha z =
     extend_by_zero (FRI_domain P (i + 1)) (FRI_honest_fold P i f alpha) z := by
-  unfold extend_by_zero
-  simp only [hz, ↓reduceDIte]
-  exact honest_fold_eq_fold P i f alpha z hz
+  simp only [extend_by_zero, hz, ↓reduceDIte, honest_fold_eq_fold]
 
 /-!
 ## Properties of Honest Transcripts
@@ -451,44 +397,24 @@ Lemma: All messages in an honest transcript are codewords.
 The inductive step uses `honest_fold_preserves_code`.
 -/
 lemma honest_transcript_all_in_code (P : FRIParameters F) (f_0 : P.D_0 → F)
-     (h_f0_in_code : f_0 ∈ (FRI_code P 0).carrier)
-     (challenges : FRIVerifierChallenges P) :
-     ∀ i : Fin (P.num_foldings + 1), FRI_honest_messages P f_0 challenges.alpha i ∈ FRI_code P i := by
-   intro i
-   induction' i using Fin.induction with i ih
-   · -- Base case: f_0 ∈ FRI_code P 0
-     show FRI_honest_messages P f_0 challenges.alpha 0 ∈ FRI_code P 0
-     unfold FRI_honest_messages
-     convert h_f0_in_code using 1
-   · -- Inductive case: f_{i+1} = honest_fold(f_i) ∈ FRI_code P (i+1)
-     -- By definition, FRI_honest_messages at i.succ = FRI_honest_fold at ⟨i.val, _⟩ of (FRI_honest_messages at ⟨i.val, _⟩)
-     -- The IH is: FRI_honest_messages at i.castSucc ∈ FRI_code P i.castSucc.val
-     -- We apply honest_fold_preserves_code and then show it equals FRI_honest_messages at i.succ
-     have h_fold := honest_fold_preserves_code P ⟨i.val, i.isLt⟩
-       (FRI_honest_messages P f_0 challenges.alpha i.castSucc) ih (challenges.alpha ⟨i.val, i.isLt⟩)
-     -- h_fold : FRI_honest_fold ... ∈ FRI_code P (i.val + 1)
-     -- Goal : FRI_honest_messages at i.succ ∈ FRI_code P i.succ.val
-     -- These are equal by definition of FRI_honest_messages
-     convert h_fold using 1
-     -- Show FRI_honest_messages at i.succ = FRI_honest_fold applied to FRI_honest_messages at i.castSucc
-     -- This is by definition of FRI_honest_messages (need to unfold and reduce the dite)
-     funext x
-     unfold FRI_honest_messages
-     -- The match on i.succ goes to the succ case since i.succ.val = i.val + 1 ≠ 0
-     -- The match on i.castSucc depends on i.val
-     simp only [Fin.succ, Fin.castSucc]
-     split
-     · -- isTrue case: i.val < P.num_foldings (which is true by i.isLt)
-       rename_i h_i_lt
-       -- The LHS has FRI_honest_messages at ⟨i.val, _⟩, RHS has match on i.castSucc
-       -- Both represent the same function since i.castSucc.val = i.val
-       simp only [Fin.castAdd, Fin.castLE]
-       congr 1
-       conv_lhs =>
-         unfold FRI_honest_messages
-     · -- isFalse case: ¬(i.val < P.num_foldings) - impossible
-       rename_i h_neg
-       exact absurd i.isLt h_neg
+    (h_f0_in_code : f_0 ∈ (FRI_code P 0).carrier)
+    (challenges : FRIVerifierChallenges P) :
+    ∀ i : Fin (P.num_foldings + 1),
+    FRI_honest_messages P f_0 challenges.alpha i ∈ FRI_code P i := by
+  intro i
+  induction i using Fin.induction with
+  | zero =>
+    -- Base case: f_0 ∈ FRI_code P 0
+    unfold FRI_honest_messages
+    exact h_f0_in_code
+  | succ i ih =>
+    -- Inductive: honest_fold_preserves_code shows folding preserves membership
+    have h_fold := honest_fold_preserves_code P ⟨i.val, i.isLt⟩
+      (FRI_honest_messages P f_0 challenges.alpha i.castSucc) ih (challenges.alpha ⟨i.val, i.isLt⟩)
+    convert h_fold using 1
+    funext x
+    simp only [FRI_honest_messages, Fin.succ, Fin.castSucc]
+    split <;> first | rfl | grind
 
 /--
 Lemma: An honest transcript satisfies the local fold check at any query point.
@@ -502,134 +428,81 @@ Lemma: An honest transcript satisfies the local fold check at any query point.
 The proof is straightforward from our earlier lemmas.
 -/
 lemma honest_transcript_satisfies_local_check (P : FRIParameters F) (f_0 : P.D_0 → F)
-     (challenges : FRIVerifierChallenges P)
-     (T : FRITranscript P)
-     (h_T : T = FRI_honest_transcript P f_0 challenges)
-     (j : Fin P.q_rep) (i : Fin P.num_foldings) :
-     FRI_local_check P f_0 T (T.s j) i := by
+    (challenges : FRIVerifierChallenges P)
+    (T : FRITranscript P)
+    (h_T : T = FRI_honest_transcript P f_0 challenges)
+    (j : Fin P.q_rep) (i : Fin P.num_foldings) :
+    FRI_local_check P f_0 T (T.s j) i := by
   subst h_T
-  -- The local check asks: Fold(f_i, m_i, α_i)(z) = f_{i+1}(z)
-  -- For the honest transcript, this is true by construction
-
-  -- Let z be the query point at round i+1
-  set z := folded_query P (challenges.s j).val (i : ℕ).succ with hz_def
-  have hz_in_domain : z ∈ FRI_domain P (↑i + 1) := folded_query_in_domain P _ (challenges.s j).property _ (Nat.succ_le_of_lt i.isLt)
-
-  -- Unfold definitions
+  let z := folded_query P (challenges.s j).val (i : ℕ).succ
+  have hz_in_domain : z ∈ FRI_domain P (↑i + 1) :=
+    folded_query_in_domain P _ (challenges.s j).property _ (Nat.succ_le_of_lt i.isLt)
   unfold FRI_local_check FRI_honest_transcript
-
-  -- The LHS is Fold applied to the previous round's values
-  -- The RHS is the next round's value, which by definition of honest transcript is the fold
-
-  -- Key: FRI_get_val at round i.castSucc extracts values from the honest messages
-  -- And FRI_get_val at round i.succ extracts the folded values
-
-  -- The proof strategy: show both sides equal the same intermediate expression
-  -- using honest_fold_satisfies_fold_check
-
-  -- We'll show:
-  -- (1) LHS = Fold(extend(FRI_honest_messages at i))(z)
-  -- (2) RHS = extend(FRI_honest_fold(FRI_honest_messages at i))(z)
-  -- (3) These are equal by honest_fold_satisfies_fold_check
-
-  -- For (1) and (2), we need to relate FRI_get_val to extend_by_zero of FRI_honest_messages
-
+  -- Show LHS = RHS via intermediate form using honest_fold_satisfies_fold_check
   have h_lhs : Fold (FRI_domain P ↑i) (P.m i)
-      (fun x => FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.castSucc x)
+      (fun x ↦ FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.castSucc x)
       ((FRI_honest_transcript P f_0 challenges).alpha i) z =
       Fold (FRI_domain P ↑i) (P.m i)
         (extend_by_zero (FRI_domain P ↑i) (FRI_honest_messages P f_0 challenges.alpha i.castSucc))
         (challenges.alpha i) z := by
     congr 2
     · ext x
-      unfold FRI_honest_transcript FRI_get_val extend_by_zero
-      simp only [Fin.coe_castSucc]
+      simp only [FRI_honest_transcript, FRI_get_val, extend_by_zero, Fin.coe_castSucc]
       split_ifs with h0 hx_D0 hx_dom hx_dom'
-      · -- Case 1: i = 0, x ∈ D_0, x ∈ FRI_domain P i
-        -- Need: f_0 ⟨x, hx_D0⟩ = FRI_honest_messages ... i.castSucc ⟨x, hx_dom⟩
-        -- When i = 0, i.castSucc = ⟨0, _⟩, and FRI_honest_messages at 0 = f_0
-        cases' i with i_val i_lt
+      · -- i = 0, x ∈ D_0, x ∈ FRI_domain P i: unfold FRI_honest_messages at 0
+        obtain ⟨i_val, i_lt⟩ := i
         simp only at h0
         subst h0
         unfold FRI_honest_messages
         simp only [Fin.castSucc]
         rfl
-      · -- Case 2: i = 0, x ∈ D_0, x ∉ FRI_domain P i
-        -- Contradiction: FRI_domain P 0 = D_0
-        have := FRI_domain_zero_eq_D0 P
-        rw [h0, this] at hx_dom
+      · -- i = 0, x ∈ D_0, x ∉ FRI_domain P i: contradiction via FRI_domain P 0 = D_0
+        simp only [h0, FRI_domain_zero_eq_D0 P] at hx_dom
         exact absurd hx_D0 hx_dom
-      · -- Case 3: i = 0, x ∉ D_0, x ∈ FRI_domain P i
-        -- Contradiction: FRI_domain P 0 = D_0
-        have := FRI_domain_zero_eq_D0 P
-        rw [h0, this] at hx_dom'
+      · -- i = 0, x ∉ D_0, x ∈ FRI_domain P i: contradiction
+        simp only [h0, FRI_domain_zero_eq_D0 P] at hx_dom'
         exact absurd hx_dom' hx_D0
-      · -- Case 4: i = 0, x ∉ D_0, x ∉ FRI_domain P i
-        rfl
-      · -- Case 5: i ≠ 0, x ∈ FRI_domain P i
-        -- Need: FRI_honest_messages ... ⟨↑i - 1, _⟩.succ ⟨x, _⟩ = FRI_honest_messages ... i.castSucc ⟨x, _⟩
-        rename_i hx
-        -- The natural number values of the Fin indices are equal
-        have h_nat_eq : ↑(⟨↑i - 1, by omega⟩ : Fin P.num_foldings).succ = (↑i : ℕ) := by
-          simp only [Fin.val_succ]
-          exact Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr h0)
-        -- Use congr to reduce to proving the predicates and values are equal
+      · rfl  -- i = 0, x ∉ D_0, x ∉ FRI_domain P i
+      · -- i ≠ 0, x ∈ FRI_domain P i: prove indices equal
+        have h_sub_add : ↑i - 1 + 1 = (↑i : ℕ) := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr h0)
         congr 1
-        · -- Prove the Fin indices are equal (for FRI_honest_messages argument)
-          ext; simp only [Fin.val_succ, Fin.coe_castSucc]; omega
-        · -- Prove the subtypes are HEq: show predicates are pointwise equivalent then use rfl
-          have h_dom_eq : ↑i - 1 + 1 = (↑i : ℕ) := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr h0)
-          exact (Subtype.heq_iff_coe_eq (fun y => by simp only [h_dom_eq])).mpr rfl
-      · -- Case 6: i ≠ 0, x ∉ FRI_domain P i
-        rfl
+        · ext; simp only [Fin.val_succ, Fin.coe_castSucc]; omega
+        · exact (Subtype.heq_iff_coe_eq (fun y ↦ by simp only [h_sub_add])).mpr rfl
+      · rfl  -- i ≠ 0, x ∉ FRI_domain P i
 
   have h_rhs : FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.succ z =
       extend_by_zero (FRI_domain P (↑i + 1))
-        (FRI_honest_fold P i (FRI_honest_messages P f_0 challenges.alpha i.castSucc) (challenges.alpha i)) z := by
-    unfold FRI_honest_transcript FRI_get_val extend_by_zero
-    simp only [Fin.val_succ]
-    split_ifs with h0 hx_D0 hx_dom <;> first | omega | (exfalso; assumption) | skip
-    -- Main case: h0 : ¬↑i + 1 = 0, hx_D0 : ¬False, z ∈ FRI_domain P (↑i + 1)
+        (FRI_honest_fold P i (FRI_honest_messages P f_0 challenges.alpha i.castSucc)
+          (challenges.alpha i)) z := by
+    simp only [FRI_honest_transcript, FRI_get_val, extend_by_zero, Fin.val_succ]
+    split_ifs with h0 hx_D0 hx_dom <;> first | grind | skip
+    -- Main case: z ∈ FRI_domain P (↑i + 1)
     unfold FRI_honest_messages
     simp only [Fin.succ, Nat.add_sub_cancel]
     split_ifs with hi
-    · -- i.val < num_foldings
-      -- Both sides are Fold at equivalent domains
-      have h_idx_nat : ↑i + 1 - 1 = (↑i : ℕ) := Nat.add_sub_cancel _ _
-      -- Use convert to handle the dependent type mismatches
+    · -- i.val < num_foldings: handle dependent type mismatches
+      have h_idx_nat := Nat.add_sub_cancel (↑i) 1
       convert rfl using 5
-      -- Goal 1: ⟨↑i + 1 - 1, _⟩ = i (as Fin P.num_foldings)
-      -- Goal 2: FRI_honest_messages at ⟨↑i + 1 - 1, _⟩ = match at i.castSucc
-      -- etc.
-      all_goals first
-        | rfl
-        | exact Fin.ext h_idx_nat
-        | ext
-      -- Remaining goal: match at i.castSucc = FRI_honest_messages at ⟨↑i, _⟩
-      -- Unfold RHS to get the same match structure
+      all_goals first | rfl | exact Fin.ext h_idx_nat | ext
       conv_rhs => unfold FRI_honest_messages
-      -- Now both sides are matches - show they match on equal indices
       have h_eq : i.castSucc = (⟨↑i, by omega⟩ : Fin (P.num_foldings + 1)) :=
         Fin.ext (by simp [Fin.coe_castSucc])
-      -- Use cases on h_eq to substitute
       cases h_eq
       rfl
     · exact absurd i.isLt hi
-
-  -- Now use honest_fold_satisfies_fold_check
   have h_fold := honest_fold_satisfies_fold_check P i
     (FRI_honest_messages P f_0 challenges.alpha i.castSucc)
     (challenges.alpha i) z hz_in_domain
 
   calc Fold (FRI_domain P ↑i) (P.m i)
-         (fun x => FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.castSucc x)
+         (fun x ↦ FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.castSucc x)
          ((FRI_honest_transcript P f_0 challenges).alpha i) z
       = Fold (FRI_domain P ↑i) (P.m i)
           (extend_by_zero (FRI_domain P ↑i) (FRI_honest_messages P f_0 challenges.alpha i.castSucc))
           (challenges.alpha i) z := h_lhs
     _ = extend_by_zero (FRI_domain P (↑i + 1))
-          (FRI_honest_fold P i (FRI_honest_messages P f_0 challenges.alpha i.castSucc) (challenges.alpha i)) z :=
-        h_fold
+          (FRI_honest_fold P i (FRI_honest_messages P f_0 challenges.alpha i.castSucc)
+            (challenges.alpha i)) z := h_fold
     _ = FRI_get_val P f_0 (FRI_honest_transcript P f_0 challenges) i.succ z := h_rhs.symm
 
 /--
@@ -642,10 +515,8 @@ lemma honest_transcript_local_checks (P : FRIParameters F) (f_0 : P.D_0 → F)
     (challenges : FRIVerifierChallenges P)
     (T : FRITranscript P)
     (h_T : T = FRI_honest_transcript P f_0 challenges) :
-    ∀ (j : Fin P.q_rep) (i : Fin P.num_foldings),
-      FRI_local_check P f_0 T (T.s j) i := by
-  intro j i
-  exact honest_transcript_satisfies_local_check P f_0 challenges T h_T j i
+    ∀ (j : Fin P.q_rep) (i : Fin P.num_foldings), FRI_local_check P f_0 T (T.s j) i :=
+  fun j i ↦ honest_transcript_satisfies_local_check P f_0 challenges T h_T j i
 
 /-!
 ## Main Completeness Theorem
@@ -680,27 +551,13 @@ theorem FRI_Perfect_Completeness
     ∀ (challenges : FRIVerifierChallenges P),
       let T := FRI_honest_transcript P f_0 challenges
       FRI_verifier_accepts P f_0 T := by
-  -- By definition of honest transcript, all local fold checks pass.
-  have h_local_checks : ∀ (challenges : FRIVerifierChallenges P),
-    ∀ (j : Fin P.q_rep) (i : Fin P.num_foldings),
-      FRI_local_check P f_0 (FRI_honest_transcript P f_0 challenges) (challenges.s j) i := by
-        intro challenges
-        apply honest_transcript_local_checks;
-        exact rfl;
-  -- By definition of honest transcript, the final function check passes.
-  have h_final_check : ∀ (challenges : FRIVerifierChallenges P),
-    FRI_final_oracle P f_0 (FRI_honest_transcript P f_0 challenges) ∈ FRI_code P P.num_foldings := by
-      intro challenges
-      apply FRI_honest_messages P f_0 challenges.alpha (Fin.last P.num_foldings) |> fun f => by
-        simp +decide [ FRI_final_oracle ];
-        split_ifs with h <;> simp_all +decide [ FRI_honest_transcript ];
-        · cases P with | mk D_0 d_0 num_foldings m q_rep h_D0_foldable h_d0_le_D0 h_m_pos h_m_dvd_d h_d0_pos =>
-          simp only at h ⊢
-          subst h
-          convert h_f0_in_code using 1
-        · convert honest_transcript_all_in_code P f_0 h_f0_in_code challenges ⟨ P.num_foldings, _ ⟩;
-          all_goals omega;
-  unfold FRI_verifier_accepts; aesop;
+  refine fun c ↦ ⟨?_, honest_transcript_local_checks P f_0 c _ rfl⟩
+  simp only [FRI_final_oracle]
+  split_ifs with h <;>
+    simp_all only [Submodule.carrier_eq_coe, SetLike.mem_coe, FRI_honest_transcript, Fin.succ_mk]
+  · cases P; simp only at h ⊢; subst h; exact h_f0_in_code
+  · convert honest_transcript_all_in_code P f_0 h_f0_in_code c ⟨P.num_foldings, _⟩
+    all_goals omega
 
 /-!
 ## Corollaries and Additional Properties
@@ -721,11 +578,10 @@ lemma honest_transcript_accepts_all_queries
     (h_f0_in_code : f_0 ∈ (FRI_code P 0).carrier)
     (alpha : Fin P.num_foldings → F)
     (s : Fin P.q_rep → P.D_0) :
-    let challenges : FRIVerifierChallenges P := { alpha := alpha, s := s }
+    let challenges := {alpha := alpha, s := s}
     let T := FRI_honest_transcript P f_0 challenges
-    FRI_verifier_accepts P f_0 T := by
-  intro challenges T
-  exact FRI_Perfect_Completeness P f_0 h_f0_in_code challenges
+    FRI_verifier_accepts P f_0 T :=
+  FRI_Perfect_Completeness P f_0 h_f0_in_code _
 
 /--
 Corollary: The honest prover never triggers a bad event.
@@ -739,25 +595,23 @@ to a codeword after folding. But honest folding preserves codewords,
 so bad events cannot occur.
 -/
 lemma honest_transcript_no_bad_events
-     (P : FRIParameters F)
-     (f_0 : P.D_0 → F)
-     (bound : ℝ)
-     (h_f0_in_code : f_0 ∈ (FRI_code P 0).carrier)
-     (challenges : FRIVerifierChallenges P)
-     (T : FRITranscript P)
-     (h_T : T = FRI_honest_transcript P f_0 challenges)
-     (i : Fin P.num_foldings) :
-     ¬ FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) := by
-  rw [ h_T ];
-  contrapose! h_f0_in_code;
-  obtain ⟨ S, hS₁, ⟨ u, hu₁, hu₂ ⟩, hu₃ ⟩ := h_f0_in_code;
-  contrapose! hu₃;
-  refine' ⟨ _, _, _ ⟩;
-  exact fun x => FRI_oracle_at_round P f_0 ( FRI_honest_transcript P f_0 challenges ) i i.isLt x;
-  · unfold FRI_oracle_at_round;
-    rcases i with ⟨ _ | i, hi ⟩ <;> simp_all +decide [ FRI_domain ];
-    convert honest_transcript_all_in_code P f_0 hu₃ challenges ⟨ i + 1, by linarith ⟩;
-  · exact fun x a => rfl
+    (P : FRIParameters F)
+    (f_0 : P.D_0 → F)
+    (bound : ℝ)
+    (h_f0_in_code : f_0 ∈ (FRI_code P 0).carrier)
+    (challenges : FRIVerifierChallenges P)
+    (T : FRITranscript P)
+    (h_T : T = FRI_honest_transcript P f_0 challenges)
+    (i : Fin P.num_foldings) :
+    ¬ FRI_BadEvent P f_0 bound i (FRI_oracle_at_round P f_0 T i i.isLt) (T.alpha i) := by
+  subst h_T
+  intro ⟨S, _, ⟨_, _, _⟩, hu₃⟩
+  refine hu₃ (FRI_oracle_at_round P f_0 (FRI_honest_transcript P f_0 challenges) i i.isLt) ?_ ?_
+  · rcases i with ⟨_ | i, hi⟩ <;> simp_all +decide only [FRI_oracle_at_round, FRI_domain,
+        Submodule.carrier_eq_coe, SetLike.mem_coe, Nat.reduceAdd, ↓reduceDIte, Subtype.coe_eta,
+        Nat.add_eq_zero, and_false, Nat.add_one_sub_one]
+    exact honest_transcript_all_in_code P f_0 h_f0_in_code challenges ⟨i + 1, by grind⟩
+  · exact fun _ _ ↦ rfl
 
 /-!
 ## Remark: Completeness and Soundness are Complementary
@@ -779,5 +633,3 @@ the probability of acceptance is exactly 1.
 These properties together mean FRI correctly distinguishes between valid
 and invalid inputs, which is the fundamental requirement for a proof system.
 -/
-
-end
